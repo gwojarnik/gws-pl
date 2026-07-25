@@ -1518,10 +1518,10 @@ N('nav.manifest', 'idea', 4, 'manifest', {
   summary: 'Academia, engineering and advisory practice — in one person.'
 }), N('nav.services', 'service', 4, 'services', {
   label: 'Doradztwo',
-  summary: 'Pięć obszarów doradczych i pięć formatów pracy z AI.'
+  summary: 'Pięć obszarów doradczych i sześć praktyk AI.'
 }, {
   label: 'Advisory',
-  summary: 'Five advisory areas and five ways to work with AI.'
+  summary: 'Five advisory areas and six AI practices.'
 }), N('nav.extras', 'extra', 4, 'extras', {
   label: 'Obszary dodatkowe',
   summary: 'Hi-fi, high-end oraz aplikacje desktopowe na zamówienie.'
@@ -1616,6 +1616,21 @@ N('svc.strategy', 'service', 3, 'services', {
   label: 'Analytics and decisions',
   summary: 'Data, insights and recommendations that lead to better decisions.'
 }), /* ── extended AI services (from content.js) ─────────────── */
+N('svc.ai_leadership', 'service', 4, 'services', {
+  label: 'AI dla managementu',
+  subtitle: 'Partnerzy decyzyjni AI',
+  body: 'Rozwiązania AI dla managementu: od researchu i analiz po kreatywne odkrywanie nowych okazji biznesowych oraz przygotowanie decyzji. Projektuję partnerów decyzyjnych AI, dopasowanych do rzeczywistych zadań zarządu i kadry zarządzającej, w oparciu o autorską metodykę łączącą perspektywę naukową, ekonomiczną i technologiczną.',
+  forWhom: 'Zarządy, C-level, dyrektorzy i kadra zarządzająca',
+  format: 'Diagnoza zadań decyzyjnych · Prototyp · Wdrożenie i rozwój',
+  summary: 'Partnerzy decyzyjni AI dla researchu, analiz, nowych okazji biznesowych i przygotowania decyzji.'
+}, {
+  label: 'AI for leadership',
+  subtitle: 'AI decision partners',
+  body: 'AI solutions for leadership: from research and analysis to the creative discovery of new business opportunities and decision preparation. I design AI decision partners tailored to the real work of boards and executive teams, using an original methodology that combines scientific, economic and technological perspectives.',
+  forWhom: 'Boards, C-level executives, directors and leadership teams',
+  format: 'Decision-work diagnosis · Prototype · Deployment and development',
+  summary: 'AI decision partners for research, analysis, new business opportunities and decision preparation.'
+}),
 N('svc.ai_strategy', 'service', 3, 'services', {
   label: 'Strategiczne doradztwo AI',
   subtitle: 'Dla zarządów i C-level',
@@ -1854,14 +1869,14 @@ const EDGES = [/* ── navigation spine: home ↔ menu hubs ──────
 E('core.gws', 'nav.manifest', 'explains', 5), E('core.gws', 'nav.about', 'explains', 5), E('core.gws', 'nav.services', 'explains', 5), E('core.gws', 'nav.extras', 'explains', 4), E('core.gws', 'nav.planner', 'explains', 5), E('core.gws', 'nav.faq', 'explains', 4), E('core.gws', 'nav.contact', 'leads_to', 5), E('core.gws', 'core.spr', 'explains', 4), E('core.gws', 'core.ai', 'leads_to', 4), /* ── manifest hub → ideas ───────────────────────────────── */
 E('nav.manifest', 'idea.competence', 'explains', 4), E('nav.manifest', 'idea.question', 'explains', 4), E('nav.manifest', 'idea.learning', 'explains', 4), E('nav.manifest', 'idea.responsibility', 'explains', 4), E('idea.competence', 'core.ai', 'explains', 3), E('idea.learning', 'res.responsible', 'leads_to', 3), E('idea.responsibility', 'res.responsible', 'proves', 3), /* ── about hub → detail + results ───────────────────────── */
 E('nav.about', 'about.me', 'explains', 5), E('about.me', 'res.measurable', 'proves', 3), E('about.me', 'core.spr', 'supports', 3), /* ── services hub → all services ────────────────────────── */
-E('nav.services', 'svc.strategy', 'belongs_to', 4), E('nav.services', 'svc.process', 'belongs_to', 3), E('nav.services', 'svc.change', 'belongs_to', 3), E('nav.services', 'svc.people', 'belongs_to', 3), E('nav.services', 'svc.analytics', 'belongs_to', 3), E('nav.services', 'svc.ai_strategy', 'belongs_to', 4), E('nav.services', 'svc.exec_training', 'belongs_to', 4), E('nav.services', 'svc.prompt', 'belongs_to', 4), E('nav.services', 'svc.mentoring', 'belongs_to', 3), E('nav.services', 'svc.talks', 'belongs_to', 3), /* services → results / audiences / tech */
-E('svc.strategy', 'res.edge', 'leads_to', 4), E('svc.process', 'res.measurable', 'leads_to', 3), E('svc.change', 'res.maturity', 'leads_to', 3), E('svc.people', 'res.maturity', 'supports', 3), E('svc.analytics', 'res.decisions', 'leads_to', 3), E('svc.ai_strategy', 'core.ai', 'supports', 4), E('svc.ai_strategy', 'aud.board', 'is_for', 4), E('svc.ai_strategy', 'res.edge', 'leads_to', 3), E('svc.exec_training', 'aud.board', 'is_for', 3), E('svc.exec_training', 'goal.strategy', 'supports', 3), E('svc.prompt', 'aud.itdata', 'is_for', 3), E('svc.prompt', 'goal.llm', 'supports', 4), E('svc.prompt', 'tech.llm', 'uses', 4), E('svc.mentoring', 'aud.itdata', 'is_for', 2), E('svc.mentoring', 'res.maturity', 'leads_to', 2), E('svc.talks', 'aud.public', 'is_for', 2), /* ── planner hub → audiences + goals ────────────────────── */
+E('nav.services', 'svc.strategy', 'belongs_to', 4), E('nav.services', 'svc.process', 'belongs_to', 3), E('nav.services', 'svc.change', 'belongs_to', 3), E('nav.services', 'svc.people', 'belongs_to', 3), E('nav.services', 'svc.analytics', 'belongs_to', 3), E('nav.services', 'svc.ai_leadership', 'belongs_to', 5), E('nav.services', 'svc.ai_strategy', 'belongs_to', 4), E('nav.services', 'svc.exec_training', 'belongs_to', 4), E('nav.services', 'svc.prompt', 'belongs_to', 4), E('nav.services', 'svc.mentoring', 'belongs_to', 3), E('nav.services', 'svc.talks', 'belongs_to', 3), /* services → results / audiences / tech */
+E('svc.strategy', 'res.edge', 'leads_to', 4), E('svc.process', 'res.measurable', 'leads_to', 3), E('svc.change', 'res.maturity', 'leads_to', 3), E('svc.people', 'res.maturity', 'supports', 3), E('svc.analytics', 'res.decisions', 'leads_to', 3), E('svc.ai_leadership', 'core.ai', 'supports', 4), E('svc.ai_leadership', 'aud.board', 'is_for', 5), E('svc.ai_leadership', 'aud.middle', 'is_for', 4), E('svc.ai_leadership', 'tech.llm', 'uses', 4), E('svc.ai_leadership', 'tech.data', 'uses', 4), E('svc.ai_leadership', 'res.decisions', 'leads_to', 5), E('svc.ai_leadership', 'res.edge', 'leads_to', 4), E('svc.ai_strategy', 'core.ai', 'supports', 4), E('svc.ai_strategy', 'aud.board', 'is_for', 4), E('svc.ai_strategy', 'res.edge', 'leads_to', 3), E('svc.exec_training', 'aud.board', 'is_for', 3), E('svc.exec_training', 'goal.strategy', 'supports', 3), E('svc.prompt', 'aud.itdata', 'is_for', 3), E('svc.prompt', 'goal.llm', 'supports', 4), E('svc.prompt', 'tech.llm', 'uses', 4), E('svc.mentoring', 'aud.itdata', 'is_for', 2), E('svc.mentoring', 'res.maturity', 'leads_to', 2), E('svc.talks', 'aud.public', 'is_for', 2), /* ── planner hub → audiences + goals ────────────────────── */
 E('nav.planner', 'aud.board', 'is_for', 3), E('nav.planner', 'aud.middle', 'is_for', 3), E('nav.planner', 'aud.itdata', 'is_for', 3), E('nav.planner', 'aud.ops', 'is_for', 3), E('nav.planner', 'aud.public', 'is_for', 3), E('nav.planner', 'goal.literacy', 'leads_to', 3), E('nav.planner', 'goal.strategy', 'leads_to', 3), E('nav.planner', 'goal.llm', 'leads_to', 3), E('nav.planner', 'goal.risk', 'leads_to', 3), E('nav.planner', 'goal.change', 'leads_to', 3), /* audiences → goals; goals → tech */
 E('aud.board', 'goal.strategy', 'is_for', 3), E('aud.middle', 'goal.change', 'is_for', 2), E('aud.itdata', 'goal.llm', 'is_for', 3), E('aud.ops', 'goal.literacy', 'is_for', 2), E('aud.public', 'goal.risk', 'is_for', 3), E('goal.literacy', 'core.ai', 'supports', 2), E('goal.strategy', 'res.decisions', 'leads_to', 2), E('goal.llm', 'tech.llm', 'uses', 3), E('goal.risk', 'tech.aiact', 'uses', 4), E('goal.risk', 'tech.data', 'uses', 2), /* technologies → results */
 E('tech.llm', 'res.measurable', 'proves', 2), E('tech.aiact', 'res.responsible', 'supports', 3), E('tech.data', 'res.responsible', 'supports', 2), /* ── extras hub → areas ─────────────────────────────────── */
 E('nav.extras', 'extra.hifi', 'belongs_to', 4), E('nav.extras', 'extra.apps', 'belongs_to', 4), E('about.me', 'extra.apps', 'supports', 2), E('about.me', 'extra.hifi', 'supports', 2), /* ── faq hub → contact / about ──────────────────────────── */
 E('nav.faq', 'nav.contact', 'contact_path', 4), E('nav.faq', 'nav.about', 'explains', 3), /* ── contact hub → channels; everything funnels here ────── */
-E('nav.contact', 'contact.call', 'leads_to', 5), E('nav.contact', 'contact.email', 'supports', 4), E('nav.contact', 'contact.linkedin', 'supports', 3), E('res.edge', 'contact.call', 'contact_path', 4), E('res.measurable', 'contact.call', 'contact_path', 3), E('svc.ai_strategy', 'contact.call', 'contact_path', 4), E('aud.board', 'contact.call', 'contact_path', 3), E('extra.apps', 'contact.call', 'contact_path', 2)];
+E('nav.contact', 'contact.call', 'leads_to', 5), E('nav.contact', 'contact.email', 'supports', 4), E('nav.contact', 'contact.linkedin', 'supports', 3), E('res.edge', 'contact.call', 'contact_path', 4), E('res.measurable', 'contact.call', 'contact_path', 3), E('svc.ai_leadership', 'contact.call', 'contact_path', 5), E('svc.ai_strategy', 'contact.call', 'contact_path', 4), E('aud.board', 'contact.call', 'contact_path', 3), E('extra.apps', 'contact.call', 'contact_path', 2)];
 
 /* Resolve a localized node view for the graph/panel. */
 function localizeNodes(lang) {
@@ -3161,7 +3176,7 @@ window.GWS_I18N = {
     locale: 'pl-PL',
     meta: {
       title: 'gws.pl — Dzięki AI wspólnie budujemy sprawne organizacje i konkurencyjne biznesy.',
-      description: 'Strategiczne doradztwo, szkolenia AI i praca z organizacjami. Doradzam zarządom, uczę kadrę zarządzającą i prowadzę warsztaty dla zespołów.'
+      description: 'Rozwiązania AI dla managementu, strategiczne doradztwo i szkolenia. Projektuję partnerów decyzyjnych AI dla zarządów i kadry zarządzającej.'
     },
     nav: [{
       id: 'manifest',
@@ -3196,7 +3211,7 @@ window.GWS_I18N = {
     hero: {
       eyebrow: 'Strategia · Ludzie · Wyniki',
       headline: 'Dzięki AI wspólnie budujemy sprawne organizacje i konkurencyjne biznesy.',
-      lead: 'Doradzam zarządom, uczę kadrę zarządzającą i prowadzę warsztaty dla zespołów. Łączę doktorat z ekonomii z dwiema dekadami praktyki w projektowaniu systemów — porządkując złożoność, wzmacniając przewagę i budując trwałą wartość.'
+      lead: 'Projektuję partnerów decyzyjnych AI dla zarządów i kadry zarządzającej: od researchu i analiz po kreatywne odkrywanie nowych okazji biznesowych oraz przygotowanie decyzji. Łączę doktorat z ekonomii z dwiema dekadami praktyki w projektowaniu systemów — porządkując złożoność, wzmacniając przewagę i budując trwałą wartość.'
     },
     map: {
       eyebrow: 'Mapa wiedzy',
@@ -3240,7 +3255,7 @@ window.GWS_I18N = {
     services: {
       eyebrow: 'Doradztwo',
       title: 'W czym mogę Cię wesprzeć?',
-      lead: 'Pięć obszarów doradczych i pięć formatów pracy z AI — od strategii przy zarządzie po praktyczne warsztaty z zespołami.',
+      lead: 'Pięć obszarów doradczych i sześć praktyk AI — od partnerów decyzyjnych dla managementu po praktyczne warsztaty z zespołami.',
       coreLabel: 'Doradztwo strategiczne',
       aiLabel: 'Praktyka AI'
     },
@@ -3411,7 +3426,7 @@ window.GWS_I18N = {
     locale: 'en-GB',
     meta: {
       title: 'gws.pl — With AI, together we build capable organizations and competitive businesses.',
-      description: 'Strategic advisory, AI training and working with organizations. I advise boards, train executives and run workshops for teams.'
+      description: 'AI for leadership, strategic advisory and training. I design AI decision partners for boards and executive teams.'
     },
     nav: [{
       id: 'manifest',
@@ -3446,7 +3461,7 @@ window.GWS_I18N = {
     hero: {
       eyebrow: 'Strategy · People · Results',
       headline: 'With AI, together we build capable organizations and competitive businesses.',
-      lead: 'I advise boards, train executives and run workshops for teams. I combine a PhD in economics with two decades of practice in systems design — bringing order to complexity, strengthening competitive edge and building lasting value.'
+      lead: 'I design AI decision partners for boards and executive teams: from research and analysis to the creative discovery of new business opportunities and decision preparation. I combine a PhD in economics with two decades of practice in systems design — bringing order to complexity, strengthening competitive edge and building lasting value.'
     },
     map: {
       eyebrow: 'Knowledge map',
@@ -3490,7 +3505,7 @@ window.GWS_I18N = {
     services: {
       eyebrow: 'Advisory',
       title: 'How can I help you?',
-      lead: 'Five advisory areas and five ways to work with AI — from board-level strategy to hands-on workshops with teams.',
+      lead: 'Five advisory areas and six AI practices — from AI decision partners for leadership to hands-on workshops with teams.',
       coreLabel: 'Strategic advisory',
       aiLabel: 'AI practice'
     },
@@ -3946,7 +3961,7 @@ function ServicesSection({
     Eyebrow
   } = window.GwsPlDesignSystem_50b22c;
   const core = ['svc.strategy', 'svc.process', 'svc.change', 'svc.people', 'svc.analytics'].map(id => byId[id]).filter(Boolean);
-  const ai = ['svc.ai_strategy', 'svc.exec_training', 'svc.prompt', 'svc.mentoring', 'svc.talks'].map(id => byId[id]).filter(Boolean);
+  const ai = ['svc.ai_leadership', 'svc.ai_strategy', 'svc.exec_training', 'svc.prompt', 'svc.mentoring', 'svc.talks'].map(id => byId[id]).filter(Boolean);
   return /*#__PURE__*/React.createElement("section", {
     className: "section",
     id: "services",

@@ -5,7 +5,7 @@ window.GWS_I18N = {
     locale: 'pl-PL',
     meta: {
       title: 'gws.pl — Dzięki AI wspólnie budujemy sprawne organizacje i konkurencyjne biznesy.',
-      description: 'Strategiczne doradztwo, szkolenia AI i praca z organizacjami. Doradzam zarządom, uczę kadrę zarządzającą i prowadzę warsztaty dla zespołów.',
+      description: 'Rozwiązania AI dla managementu, strategiczne doradztwo i szkolenia. Projektuję partnerów decyzyjnych AI dla zarządów i kadry zarządzającej.',
     },
     nav: [
       { id: 'manifest', label: 'Manifest' },
@@ -27,7 +27,7 @@ window.GWS_I18N = {
     hero: {
       eyebrow: 'Strategia · Ludzie · Wyniki',
       headline: 'Dzięki AI wspólnie budujemy sprawne organizacje i konkurencyjne biznesy.',
-      lead: 'Doradzam zarządom, uczę kadrę zarządzającą i prowadzę warsztaty dla zespołów. Łączę doktorat z ekonomii z dwiema dekadami praktyki w projektowaniu systemów — porządkując złożoność, wzmacniając przewagę i budując trwałą wartość.',
+      lead: 'Projektuję partnerów decyzyjnych AI dla zarządów i kadry zarządzającej: od researchu i analiz po kreatywne odkrywanie nowych okazji biznesowych oraz przygotowanie decyzji. Łączę doktorat z ekonomii z dwiema dekadami praktyki w projektowaniu systemów — porządkując złożoność, wzmacniając przewagę i budując trwałą wartość.',
     },
     map: {
       eyebrow: 'Mapa wiedzy',
@@ -62,7 +62,7 @@ window.GWS_I18N = {
     services: {
       eyebrow: 'Doradztwo',
       title: 'W czym mogę Cię wesprzeć?',
-      lead: 'Pięć obszarów doradczych i pięć formatów pracy z AI — od strategii przy zarządzie po praktyczne warsztaty z zespołami.',
+      lead: 'Pięć obszarów doradczych i sześć praktyk AI — od partnerów decyzyjnych dla managementu po praktyczne warsztaty z zespołami.',
       coreLabel: 'Doradztwo strategiczne',
       aiLabel: 'Praktyka AI',
     },
@@ -163,7 +163,7 @@ window.GWS_I18N = {
     locale: 'en-GB',
     meta: {
       title: 'gws.pl — With AI, together we build capable organizations and competitive businesses.',
-      description: 'Strategic advisory, AI training and working with organizations. I advise boards, train executives and run workshops for teams.',
+      description: 'AI for leadership, strategic advisory and training. I design AI decision partners for boards and executive teams.',
     },
     nav: [
       { id: 'manifest', label: 'Manifesto' },
@@ -185,7 +185,7 @@ window.GWS_I18N = {
     hero: {
       eyebrow: 'Strategy · People · Results',
       headline: 'With AI, together we build capable organizations and competitive businesses.',
-      lead: 'I advise boards, train executives and run workshops for teams. I combine a PhD in economics with two decades of practice in systems design — bringing order to complexity, strengthening competitive edge and building lasting value.',
+      lead: 'I design AI decision partners for boards and executive teams: from research and analysis to the creative discovery of new business opportunities and decision preparation. I combine a PhD in economics with two decades of practice in systems design — bringing order to complexity, strengthening competitive edge and building lasting value.',
     },
     map: {
       eyebrow: 'Knowledge map',
@@ -220,7 +220,7 @@ window.GWS_I18N = {
     services: {
       eyebrow: 'Advisory',
       title: 'How can I help you?',
-      lead: 'Five advisory areas and five ways to work with AI — from board-level strategy to hands-on workshops with teams.',
+      lead: 'Five advisory areas and six AI practices — from AI decision partners for leadership to hands-on workshops with teams.',
       coreLabel: 'Strategic advisory',
       aiLabel: 'AI practice',
     },

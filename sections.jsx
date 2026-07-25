@@ -71,7 +71,7 @@ function ServiceCard({ node, onSelect }) {
 function ServicesSection({ t, lang, byId, onSelect }) {
   const { Eyebrow } = window.GwsPlDesignSystem_50b22c;
   const core = ['svc.strategy', 'svc.process', 'svc.change', 'svc.people', 'svc.analytics'].map((id) => byId[id]).filter(Boolean);
-  const ai = ['svc.ai_strategy', 'svc.exec_training', 'svc.prompt', 'svc.mentoring', 'svc.talks'].map((id) => byId[id]).filter(Boolean);
+  const ai = ['svc.ai_leadership', 'svc.ai_strategy', 'svc.exec_training', 'svc.prompt', 'svc.mentoring', 'svc.talks'].map((id) => byId[id]).filter(Boolean);
   return (
     <section className="section" id="services" data-screen-label="Advisory">
       <div className="container">
