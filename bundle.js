@@ -3237,6 +3237,14 @@ window.GWS_I18N = {
         label: 'FSAIM',
         href: 'https://fsaim.wojarnik.pl',
         hint: 'Naukowa Metodyka Nadzoru AI • Spec-Driven Research'
+      }, {
+        label: 'EDI',
+        href: 'https://edi.wojarnik.com',
+        hint: 'Audytowalne środowiska AI dla zarządów'
+      }, {
+        label: 'HIFI-GRAIL',
+        href: 'https://hifigrail.com',
+        hint: 'Pogłębione analizy sprzętu hi-fi'
       }]
     },
     cta: {
@@ -3495,6 +3503,14 @@ window.GWS_I18N = {
         label: 'FSAIM',
         href: 'https://fsaim.wojarnik.pl',
         hint: 'Scientific Methodology for AI Oversight • Spec-Driven Research'
+      }, {
+        label: 'EDI',
+        href: 'https://edi.wojarnik.com',
+        hint: 'Auditable AI environments for boards'
+      }, {
+        label: 'HIFI-GRAIL',
+        href: 'https://hifigrail.com',
+        hint: 'In-depth hi-fi equipment analysis'
       }]
     },
     cta: {
