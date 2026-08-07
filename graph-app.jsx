@@ -182,23 +182,31 @@ function GxApp() {
   return (
     <div className="gx">
       <div className="gx__bar">
-        <a className="gx__brand" href="#" onClick={(e) => { e.preventDefault(); clearAll(); }}>
-          <img src="./assets/gws-mark.svg" alt="" />
-          <span className="gx__wm">gws<span className="dot">.</span>pl</span>
-        </a>
-        <span className="gx__viewtag">{lang === 'pl' ? 'Graf wiedzy' : 'Knowledge graph'}</span>
-        <div className="gx__spacer" />
-        <div className="gx__right">
-          <GxSearch lang={lang} nodes={nodes} onPick={selectNode} />
-          <a className="gx__pagelink" href="strona.html">{window.Icon.layout ? window.Icon.layout() : null}<span>{lang === 'pl' ? 'Widok strony' : 'Page view'}</span></a>
-          <window.LangToggle lang={lang} onChange={setLang} />
-          <window.ThemeToggle theme={theme} onToggle={onThemeToggle} />
+        <div className="gx__topbar">
+          <a className="gx__brand" href="#" onClick={(e) => { e.preventDefault(); clearAll(); }}>
+            <img src="./assets/gws-mark.svg" alt="" />
+            <span className="gx__wm">gws<span className="dot">.</span>pl</span>
+          </a>
+          <span className="gx__viewtag">{lang === 'pl' ? 'Graf wiedzy' : 'Knowledge graph'}</span>
+          <div className="gx__spacer" />
+          <div className="gx__right">
+            <GxSearch lang={lang} nodes={nodes} onPick={selectNode} />
+            <a className="gx__pagelink" href="strona.html">{window.Icon.layout ? window.Icon.layout() : null}<span>{lang === 'pl' ? 'Widok strony' : 'Page view'}</span></a>
+            <window.LangToggle lang={lang} onChange={setLang} />
+            <window.ThemeToggle theme={theme} onToggle={onThemeToggle} />
+          </div>
         </div>
+        <nav className="gx__services" aria-label={t.servicesNav.label}>
+          <span>{t.servicesNav.label}</span>
+          {t.servicesNav.items.map((service) => (
+            <a key={service.href} href={service.href} target="_blank" rel="noopener noreferrer" title={service.hint}>{service.label}</a>
+          ))}
+        </nav>
       </div>
 
       <div className={'gx__stage' + (open ? ' is-open' : '')}>
         <KnowledgeGraph nodes={nodes} edges={G.EDGES} selectedId={selected} activeTypes={activeTypes}
-          theme={theme} height={vh - 64} fullscreen onSelect={selectNode} />
+          theme={theme} height={vh - 98} fullscreen onSelect={selectNode} />
       </div>
 
       <div className={'gx__hint' + (touched ? ' hide' : '')}>

@@ -16,6 +16,12 @@ window.GWS_I18N = {
       { id: 'faq', label: 'FAQ' },
       { id: 'contact', label: 'Kontakt' },
     ],
+    servicesNav: {
+      label: 'Systemy',
+      items: [
+        { label: 'FSAIM', href: 'https://fsaim.wojarnik.pl', hint: 'Naukowa Metodyka Nadzoru AI • Spec-Driven Research' },
+      ],
+    },
     cta: {
       book: 'Umów rozmowę',
       manifesto: 'Poznaj mój manifest',
@@ -174,6 +180,12 @@ window.GWS_I18N = {
       { id: 'faq', label: 'FAQ' },
       { id: 'contact', label: 'Contact' },
     ],
+    servicesNav: {
+      label: 'Systems',
+      items: [
+        { label: 'FSAIM', href: 'https://fsaim.wojarnik.pl', hint: 'Scientific Methodology for AI Oversight • Spec-Driven Research' },
+      ],
+    },
     cta: {
       book: 'Book a call',
       manifesto: 'Read my manifesto',

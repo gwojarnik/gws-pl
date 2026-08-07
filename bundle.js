@@ -2363,7 +2363,18 @@ function Header({
     "aria-label": menuOpen ? lang === 'pl' ? 'Zamknij menu' : 'Close menu' : 'Menu',
     "aria-expanded": menuOpen,
     onClick: () => setMenuOpen(v => !v)
-  }, menuOpen ? /*#__PURE__*/React.createElement(Icon.x, null) : /*#__PURE__*/React.createElement(Icon.menu, null))), /*#__PURE__*/React.createElement("div", {
+  }, menuOpen ? /*#__PURE__*/React.createElement(Icon.x, null) : /*#__PURE__*/React.createElement(Icon.menu, null))), /*#__PURE__*/React.createElement("nav", {
+    className: "container hdr__services",
+    "aria-label": t.servicesNav.label
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "hdr__services-label"
+  }, t.servicesNav.label), t.servicesNav.items.map(service => /*#__PURE__*/React.createElement("a", {
+    key: service.href,
+    href: service.href,
+    target: "_blank",
+    rel: "noopener noreferrer",
+    title: service.hint
+  }, service.label))), /*#__PURE__*/React.createElement("div", {
     className: "hdr__mobile",
     "aria-hidden": !menuOpen
   }, /*#__PURE__*/React.createElement("nav", {
@@ -2378,7 +2389,16 @@ function Header({
       e.preventDefault();
       go(n.id);
     }
-  }, n.label))), /*#__PURE__*/React.createElement("div", {
+  }, n.label))), /*#__PURE__*/React.createElement("nav", {
+    className: "hdr__mservices",
+    "aria-label": t.servicesNav.label
+  }, /*#__PURE__*/React.createElement("span", null, t.servicesNav.label), t.servicesNav.items.map(service => /*#__PURE__*/React.createElement("a", {
+    key: service.href,
+    href: service.href,
+    target: "_blank",
+    rel: "noopener noreferrer",
+    title: service.hint
+  }, service.label))), /*#__PURE__*/React.createElement("div", {
     className: "hdr__mrow"
   }, /*#__PURE__*/React.createElement(LangToggle, {
     lang: lang,
@@ -2898,6 +2918,8 @@ function GxApp() {
     className: "gx"
   }, /*#__PURE__*/React.createElement("div", {
     className: "gx__bar"
+  }, /*#__PURE__*/React.createElement("div", {
+    className: "gx__topbar"
   }, /*#__PURE__*/React.createElement("a", {
     className: "gx__brand",
     href: "#",
@@ -2931,7 +2953,16 @@ function GxApp() {
   }), /*#__PURE__*/React.createElement(window.ThemeToggle, {
     theme: theme,
     onToggle: onThemeToggle
-  }))), /*#__PURE__*/React.createElement("div", {
+  }))), /*#__PURE__*/React.createElement("nav", {
+    className: "gx__services",
+    "aria-label": t.servicesNav.label
+  }, /*#__PURE__*/React.createElement("span", null, t.servicesNav.label), t.servicesNav.items.map(service => /*#__PURE__*/React.createElement("a", {
+    key: service.href,
+    href: service.href,
+    target: "_blank",
+    rel: "noopener noreferrer",
+    title: service.hint
+  }, service.label)))), /*#__PURE__*/React.createElement("div", {
     className: 'gx__stage' + (open ? ' is-open' : '')
   }, /*#__PURE__*/React.createElement(KnowledgeGraph, {
     nodes: nodes,
@@ -2939,7 +2970,7 @@ function GxApp() {
     selectedId: selected,
     activeTypes: activeTypes,
     theme: theme,
-    height: vh - 64,
+    height: vh - 98,
     fullscreen: true,
     onSelect: selectNode
   })), /*#__PURE__*/React.createElement("div", {
@@ -3200,6 +3231,14 @@ window.GWS_I18N = {
       id: 'contact',
       label: 'Kontakt'
     }],
+    servicesNav: {
+      label: 'Systemy',
+      items: [{
+        label: 'FSAIM',
+        href: 'https://fsaim.wojarnik.pl',
+        hint: 'Naukowa Metodyka Nadzoru AI • Spec-Driven Research'
+      }]
+    },
     cta: {
       book: 'Umów rozmowę',
       manifesto: 'Poznaj mój manifest',
@@ -3450,6 +3489,14 @@ window.GWS_I18N = {
       id: 'contact',
       label: 'Contact'
     }],
+    servicesNav: {
+      label: 'Systems',
+      items: [{
+        label: 'FSAIM',
+        href: 'https://fsaim.wojarnik.pl',
+        hint: 'Scientific Methodology for AI Oversight • Spec-Driven Research'
+      }]
+    },
     cta: {
       book: 'Book a call',
       manifesto: 'Read my manifesto',

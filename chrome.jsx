@@ -121,12 +121,24 @@ function Header({ t, lang, theme, active, onLang, onTheme, onNav, onBook }) {
           {menuOpen ? <Icon.x /> : <Icon.menu />}
         </button>
       </div>
+      <nav className="container hdr__services" aria-label={t.servicesNav.label}>
+        <span className="hdr__services-label">{t.servicesNav.label}</span>
+        {t.servicesNav.items.map((service) => (
+          <a key={service.href} href={service.href} target="_blank" rel="noopener noreferrer" title={service.hint}>{service.label}</a>
+        ))}
+      </nav>
       <div className="hdr__mobile" aria-hidden={!menuOpen}>
         <nav className="hdr__mnav" aria-label="Mobile">
           {t.nav.map((n) => (
             <a key={n.id} className="hdr__mlink" href={'#' + n.id}
               aria-current={active === n.id ? 'true' : undefined}
               onClick={(e) => { e.preventDefault(); go(n.id); }}>{n.label}</a>
+          ))}
+        </nav>
+        <nav className="hdr__mservices" aria-label={t.servicesNav.label}>
+          <span>{t.servicesNav.label}</span>
+          {t.servicesNav.items.map((service) => (
+            <a key={service.href} href={service.href} target="_blank" rel="noopener noreferrer" title={service.hint}>{service.label}</a>
           ))}
         </nav>
         <div className="hdr__mrow">

@@ -14,12 +14,13 @@
 
 /* ── top bar ───────────────────────────────────────────────── */
 .gx__bar {
-  position: absolute; top: 0; left: 0; right: 0; z-index: 40; height: 64px;
-  display: flex; align-items: center; gap: 16px;
+  position: absolute; top: 0; left: 0; right: 0; z-index: 40;
+  display: flex; flex-direction: column; align-items: stretch;
   padding-inline: var(--gutter);
   background: linear-gradient(180deg, var(--surface-overlay), transparent);
   -webkit-backdrop-filter: blur(var(--blur-sm)); backdrop-filter: blur(var(--blur-sm));
 }
+.gx__topbar { height: 64px; display: flex; align-items: center; gap: 16px; }
 .gx__brand { display: flex; align-items: center; gap: 10px; color: var(--text-primary); }
 .gx__brand img { width: 26px; height: 26px; }
 .gx__wm { font-family: var(--font-display); font-weight: 600; font-size: 19px; letter-spacing: -0.02em; }
@@ -27,6 +28,12 @@
 .gx__viewtag { font-family: var(--font-mono); font-size: var(--text-meta); letter-spacing: var(--tracking-meta); text-transform: uppercase; color: var(--text-faint); padding-left: 12px; margin-left: 4px; border-left: 1px solid var(--border-default); }
 .gx__spacer { flex: 1; }
 .gx__right { display: flex; align-items: center; gap: 10px; }
+.gx__services { min-height: 34px; display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--border-subtle); overflow-x: auto; }
+.gx__services span, .gx__services a { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.04em; white-space: nowrap; }
+.gx__services span { color: var(--text-faint); text-transform: uppercase; }
+.gx__services span::after { content: "/"; margin-left: 10px; }
+.gx__services a { color: var(--text-muted); }
+.gx__services a:hover { color: var(--text-accent); }
 
 /* language toggle + icon button (chrome.jsx) — graph.css doesn't load site.css */
 .lang { display: inline-flex; padding: 3px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--surface-overlay) 55%, transparent); -webkit-backdrop-filter: blur(var(--blur-sm)); backdrop-filter: blur(var(--blur-sm)); }
@@ -114,12 +121,12 @@
 .gx__noresult { padding: 16px; font-family: var(--font-mono); font-size: 12px; color: var(--text-faint); text-align: center; }
 
 /* ── graph stage ───────────────────────────────────────────── */
-.gx__stage { position: absolute; inset: 64px 0 0 0; transition: right var(--dur-slow) var(--ease-entry); }
+.gx__stage { position: absolute; inset: 98px 0 0 0; transition: right var(--dur-slow) var(--ease-entry); }
 .gx__stage.is-open { right: 460px; }
 
 /* empty-state hint — slim top banner, does NOT cover the graph */
 .gx__hint {
-  position: absolute; left: 50%; top: 80px; transform: translateX(-50%);
+  position: absolute; left: 50%; top: 114px; transform: translateX(-50%);
   z-index: 20; pointer-events: none;
   display: flex; align-items: center; gap: 13px;
   padding: 11px 20px 11px 13px; max-width: min(620px, calc(100% - 48px));
