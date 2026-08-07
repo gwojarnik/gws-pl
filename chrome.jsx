@@ -124,7 +124,10 @@ function Header({ t, lang, theme, active, onLang, onTheme, onNav, onBook }) {
       <nav className="container hdr__services" aria-label={t.servicesNav.label}>
         <span className="hdr__services-label">{t.servicesNav.label}</span>
         {t.servicesNav.items.map((service) => (
-          <a key={service.href} href={service.href} target="_blank" rel="noopener noreferrer" title={service.hint}>{service.label}</a>
+          <a key={service.href} className="system-link" href={service.href} target="_blank" rel="noopener noreferrer" title={service.hint}>
+            <span className="system-link__dot" />
+            <span>{service.label}</span>
+          </a>
         ))}
       </nav>
       <div className="hdr__mobile" aria-hidden={!menuOpen}>
@@ -138,7 +141,10 @@ function Header({ t, lang, theme, active, onLang, onTheme, onNav, onBook }) {
         <nav className="hdr__mservices" aria-label={t.servicesNav.label}>
           <span>{t.servicesNav.label}</span>
           {t.servicesNav.items.map((service) => (
-            <a key={service.href} href={service.href} target="_blank" rel="noopener noreferrer" title={service.hint}>{service.label}</a>
+            <a key={service.href} className="system-link" href={service.href} target="_blank" rel="noopener noreferrer" title={service.hint}>
+              <span className="system-link__dot" />
+              <span>{service.label}</span>
+            </a>
           ))}
         </nav>
         <div className="hdr__mrow">

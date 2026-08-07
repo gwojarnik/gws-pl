@@ -199,7 +199,10 @@ function GxApp() {
         <nav className="gx__services" aria-label={t.servicesNav.label}>
           <span>{t.servicesNav.label}</span>
           {t.servicesNav.items.map((service) => (
-            <a key={service.href} href={service.href} target="_blank" rel="noopener noreferrer" title={service.hint}>{service.label}</a>
+            <a key={service.href} className="system-link" href={service.href} target="_blank" rel="noopener noreferrer" title={service.hint}>
+              <span className="system-link__dot" />
+              <span>{service.label}</span>
+            </a>
           ))}
         </nav>
       </div>

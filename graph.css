@@ -29,11 +29,14 @@
 .gx__spacer { flex: 1; }
 .gx__right { display: flex; align-items: center; gap: 10px; }
 .gx__services { min-height: 34px; display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--border-subtle); overflow-x: auto; }
-.gx__services span, .gx__services a { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.04em; white-space: nowrap; }
-.gx__services span { color: var(--text-faint); text-transform: uppercase; }
-.gx__services span::after { content: "/"; margin-left: 10px; }
-.gx__services a { color: var(--text-muted); }
-.gx__services a:hover { color: var(--text-accent); }
+.gx__services > span { font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.04em; white-space: nowrap; }
+.gx__services > span { color: var(--text-faint); text-transform: uppercase; }
+.gx__services .system-link { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; padding: 0 11px; border: 1px solid var(--border-default); border-radius: var(--radius-pill); background: var(--surface-raised); color: var(--text-secondary); font-family: var(--font-mono); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; white-space: nowrap; transition: color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out), background var(--dur-fast) var(--ease-out), transform var(--dur-fast) var(--ease-out); }
+.gx__services .system-link:hover { color: var(--text-primary); border-color: var(--border-accent); background: var(--accent-soft); transform: translateY(-1px); }
+.gx__services .system-link__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--system-color); box-shadow: 0 0 0 3px color-mix(in srgb, var(--system-color) 14%, transparent); }
+.gx__services .system-link:nth-of-type(1) { --system-color: var(--node-core); }
+.gx__services .system-link:nth-of-type(2) { --system-color: var(--node-tech); }
+.gx__services .system-link:nth-of-type(3) { --system-color: var(--node-extra); }
 
 /* language toggle + icon button (chrome.jsx) — graph.css doesn't load site.css */
 .lang { display: inline-flex; padding: 3px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--surface-overlay) 55%, transparent); -webkit-backdrop-filter: blur(var(--blur-sm)); backdrop-filter: blur(var(--blur-sm)); }

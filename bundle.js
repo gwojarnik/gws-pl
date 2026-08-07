@@ -2370,11 +2370,14 @@ function Header({
     className: "hdr__services-label"
   }, t.servicesNav.label), t.servicesNav.items.map(service => /*#__PURE__*/React.createElement("a", {
     key: service.href,
+    className: "system-link",
     href: service.href,
     target: "_blank",
     rel: "noopener noreferrer",
     title: service.hint
-  }, service.label))), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "system-link__dot"
+  }), /*#__PURE__*/React.createElement("span", null, service.label)))), /*#__PURE__*/React.createElement("div", {
     className: "hdr__mobile",
     "aria-hidden": !menuOpen
   }, /*#__PURE__*/React.createElement("nav", {
@@ -2394,11 +2397,14 @@ function Header({
     "aria-label": t.servicesNav.label
   }, /*#__PURE__*/React.createElement("span", null, t.servicesNav.label), t.servicesNav.items.map(service => /*#__PURE__*/React.createElement("a", {
     key: service.href,
+    className: "system-link",
     href: service.href,
     target: "_blank",
     rel: "noopener noreferrer",
     title: service.hint
-  }, service.label))), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "system-link__dot"
+  }), /*#__PURE__*/React.createElement("span", null, service.label)))), /*#__PURE__*/React.createElement("div", {
     className: "hdr__mrow"
   }, /*#__PURE__*/React.createElement(LangToggle, {
     lang: lang,
@@ -2958,11 +2964,14 @@ function GxApp() {
     "aria-label": t.servicesNav.label
   }, /*#__PURE__*/React.createElement("span", null, t.servicesNav.label), t.servicesNav.items.map(service => /*#__PURE__*/React.createElement("a", {
     key: service.href,
+    className: "system-link",
     href: service.href,
     target: "_blank",
     rel: "noopener noreferrer",
     title: service.hint
-  }, service.label)))), /*#__PURE__*/React.createElement("div", {
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "system-link__dot"
+  }), /*#__PURE__*/React.createElement("span", null, service.label))))), /*#__PURE__*/React.createElement("div", {
     className: 'gx__stage' + (open ? ' is-open' : '')
   }, /*#__PURE__*/React.createElement(KnowledgeGraph, {
     nodes: nodes,
