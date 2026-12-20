@@ -338,7 +338,7 @@ function diag() {
       ['zmiany poziomu', s.dziennik.join(', ') || '—'], ['pomiar ruchu', s.fence ? 'gl.fenceSync' : 'odczyt piksela co 4 klatki'], ['odświeżanie ekranu (szac.)', `ok. ${Math.round(1000 / s.okres)} Hz`],
       ['32 próbki', c ? `${liczba(c.ms / 1000)} s (${WNETRZA[c.tlo] ?? c.tlo}, ${liczba(c.px / 1e6)} Mpx)` : '— (czekam na zdjęcie)'], ['wnętrze', WNETRZA[s.s.tlo]],
       ['domknięcie tła (2. bufor)', s.domkBlad ? `wyłączone: ${s.domkBlad}` : !s.domkWl ? 'wyłączone' : s.domk ? 'liczy się w tle' : s.ostatnieDomk ? `włączone, ostatnio ${s.ostatnieDomk.rodzaj}: ${s.ostatnieDomk.n} próbek w ${liczba(s.ostatnieDomk.ms / 1000)} s (${s.ostatnieDomk.klatki} klatek)` : 'włączone', s.domkBlad ? '#8a6d00' : ''],
-      ['próbkowanie adaptacyjne', s.adaptBlad ? `wyłączone (uAdaptive = 0): ${s.adaptBlad}` : !s.uAdaptive ? 'wyłączone (uAdaptive = 0)' : s.ostatniaAdapt?.wl ? `włączone (RG32F), ostatnie pełne zdjęcie ${liczba(s.ostatniaAdapt.ms / 1000)} s` : 'włączone (RG32F)', s.adaptBlad ? '#8a6d00' : ''], ['przeglądarka', navigator.userAgent]];
+      ['próbkowanie adaptacyjne', s.adaptBlad ? `wyłączone (uAdaptive = 0): ${s.adaptBlad}` : !s.uAdaptive ? 'wyłączone (uAdaptive = 0)' : s.ostatniaAdapt?.wl ? `włączone (RGBA32F), ostatnie pełne zdjęcie ${liczba(s.ostatniaAdapt.ms / 1000)} s` : 'włączone (RGBA32F)', s.adaptBlad ? '#8a6d00' : ''], ['przeglądarka', navigator.userAgent]];
   };
   const tekst = () => wiersze().map(([a, b]) => b === '' ? a : `${a}: ${b}`).join('\n');
   const odswiez = () => {

@@ -93,7 +93,7 @@ export const DOMKNIJ = {skrzynia: () => true, front: () => true, nozkiKolor: tlo
 // Ocena raz na przebieg dla całego kadru (więc wynik nie zależy od podziału na pasy), dopiero od N_MIN próbek; próg: błąd średniej < PROG_ADAPT · średnia,
 // mierzony w jasności sRGB dla bloku 3×3 z dylatacją 3×3 (szczegóły i powód w szablon_shader.js, adaptPrzed; dokumentacja/K06).
 // Zbiegłe piksele oznacza szablon (stencil) przy acc, a mT rysuje ze stencilFunc(EQUAL, 0): pomijanie sprzętowe, bez 17. tekstury w mT.
-// Statystyki w osobnym, 5. buforze stat (RG32F: M2, cnt). Wymaga EXT_color_buffer_float i EXT_float_blend; bez nich uAdaptive = 0 (powód w ?diag=1).
+// Statystyki w osobnym, 5. buforze stat (RGBA32F: M2, cnt — RG32F z mieszaniem addytywnym gubi kontekst WebGL w Safari/WebKit). Wymaga EXT_color_buffer_float i EXT_float_blend; bez nich uAdaptive = 0 (powód w ?diag=1).
 // ADAPTACJA = 0 albo ?adaptacja=0 wycofuje zmianę: bez bufora stat i szablonu, stałe próbkowanie jak po K05.
 // Pełna ocena co k przebiegów (k = B/16, około 37 ocen na 320 próbek), w pozostałych tylko kopia jasności; od N_MIN próbek przebieg może mieć do SPP_ADAPT próbek,
 // bo zatrzymane piksele nic nie kosztują, a jeden przebieg na klatkę inaczej nie zamieniłby oszczędności karty na krótszy czas.
@@ -170,7 +170,7 @@ export class Silnik {
     this.mW = M(wywolaj, {t0: null, t1: null, t2: null, t3: null, r0: null, r1: null, uPas: 0, uIsk: false, uStopa: 1});
     this.mP = M(pokaz, {tA: null, tA2: null, tB: null, uMix: 0, uMix2: 0, uCan: new THREE.Vector2()});
     const q = new URLSearchParams(globalThis.location?.search ?? '');
-    this.uAdaptive = ADAPTACJA === 1 && q.get('adaptacja') !== '0' && pelna ? 1 : 0; this.adaptBlad = ADAPTACJA === 1 && q.get('adaptacja') !== '0' && !pelna ? 'brak EXT_color_buffer_float + EXT_float_blend (RG32F)' : null;
+    this.uAdaptive = ADAPTACJA === 1 && q.get('adaptacja') !== '0' && pelna ? 1 : 0; this.adaptBlad = ADAPTACJA === 1 && q.get('adaptacja') !== '0' && !pelna ? 'brak EXT_color_buffer_float + EXT_float_blend (RGBA32F)' : null;
     this.mAp = M(adaptPrzed, {tAcc: null, tStat: null, uB: 0, uN: 0, uProg: PROG_ADAPT, uNmin: N_MIN, uOcen: false});
     this.mAj = M(adaptJas, {tAcc: null});
     this.mAz = M(adaptZnacz, {tPrev: null}, {colorWrite: false, stencilWrite: true, stencilFunc: THREE.AlwaysStencilFunc, stencilRef: 1, stencilFuncMask: 0xff, stencilWriteMask: 0xff, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.ReplaceStencilOp});
@@ -208,13 +208,13 @@ export class Silnik {
       extFloat: !!gl.getExtension('EXT_color_buffer_float'), extFloatBlend: !!gl.getExtension('EXT_float_blend'), extHalf: !!gl.getExtension('EXT_color_buffer_half_float'),
       typBufora: this.typ === THREE.FloatType ? 'FloatType' : 'HalfFloatType', adaptacja: this.uAdaptive, hdri: this.mT.uniforms.uHdri.value, hdriBlad: this.hdriBlad, maxTex: gl.getParameter(gl.MAX_TEXTURE_SIZE), maxJedn: gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS)};
   }
-  // przy uAdaptive acc dostaje bufor szablonu (three.js zakłada go tylko razem z głębią: DEPTH24_STENCIL8), a zestaw 5. bufor stat (RG32F, też z szablonem)
+  // przy uAdaptive acc dostaje bufor szablonu (three.js zakłada go tylko razem z głębią: DEPTH24_STENCIL8), a zestaw 5. bufor stat (RGBA32F, też z szablonem — RG32F+blend gubi kontekst w Safari/WebKit)
   // i jednokanałowy jas (R32F: jasność średniej sprzed przebiegu); bez uAdaptive nic z tego nie powstaje
   zestaw() {
     const f = (count, type, szablon = false, format = THREE.RGBAFormat) => new THREE.WebGLRenderTarget(4, 4, {count, type, format, depthBuffer: szablon, stencilBuffer: szablon, generateMipmaps: false, minFilter: type === THREE.UnsignedByteType ? THREE.LinearFilter : THREE.NearestFilter, magFilter: type === THREE.UnsignedByteType ? THREE.LinearFilter : THREE.NearestFilter});
     const ad = this.uAdaptive === 1;
     return {acc: f(4, this.typ, ad), a: f(2, THREE.HalfFloatType), b: f(2, THREE.HalfFloatType), ldr: f(1, THREE.UnsignedByteType), w: 0, h: 0,
-      ...(ad ? {stat: f(1, THREE.FloatType, true, THREE.RGFormat), jas: f(1, THREE.FloatType, false, THREE.RedFormat)} : {})};
+      ...(ad ? {stat: f(1, THREE.FloatType, true, THREE.RGBAFormat), jas: f(1, THREE.FloatType, false, THREE.RedFormat)} : {})};
   }
   // warstwa klatki ruchu: plan obrazu, światło w mniejszej rozdzielczości, pamięć światła i wygładzony obraz
   warstwa() {
@@ -233,8 +233,9 @@ export class Silnik {
   }
   program(m) {
     const siatka = new THREE.Mesh(this.plat.geometry, m), sc = new THREE.Scene(); siatka.frustumCulled = false; sc.add(siatka);
-    // W Safari compileAsync bez scheduler.yield() potrafi czekać na rAF dla każdego etapu albo zawisnąć; małe shadery kompilujemy wprost, duże z bezpiecznym fallbackiem 2,5 s.
-    if ((m.fragmentShader?.length ?? 0) < 8000) { this.r.compile(sc, this.orto); return Promise.resolve(); }
+    // W Safari/WebKit compileAsync bez scheduler.yield() potrafi zawisnąć > 2,5 s na rAF; na WebKit i dla małych shaderów kompilujemy wprost.
+    const ua = globalThis.navigator?.userAgent ?? '', safari = /AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg/.test(ua);
+    if (safari || (m.fragmentShader?.length ?? 0) < 8000) { this.r.compile(sc, this.orto); return Promise.resolve(); }
     return Promise.race([
       this.r.compileAsync(sc, this.orto),
       new Promise(ok => setTimeout(() => { console.warn('compileAsync timeout >2.5s — przechodzę na compile()'); try { this.r.compile(sc, this.orto); } catch (e) { console.error(e); } ok(); }, 2500))
