@@ -24,9 +24,23 @@ html{background:#bdb5ab}
 #startWiersz{display:flex;justify-content:space-between;gap:16px;margin:10px 0 9px!important;font-variant-numeric:tabular-nums}#startProc{font-weight:600}
 #startKarta i{display:block;height:6px;border-radius:3px;background:#ffffff2e;overflow:hidden}#pasek{display:block;height:100%;width:100%;border-radius:3px;background:#dba26b;transform-origin:left;transform:scaleX(.02);transition:transform .25s linear}
 #startDopisek{font-size:13px;color:#d3cac1;margin-top:10px!important}
+#start.blad{display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto;pointer-events:auto!important;background:#181512f2!important;opacity:1!important;transition:none!important;z-index:100!important}
+#start.blad #startKarta{position:static;translate:none;width:min(640px,100%);max-height:calc(100dvh - 32px);overflow:auto;padding:20px 22px;border:1px solid #ffffff26;font-size:14px;line-height:1.45}
+#start.blad #startWiersz{margin:10px 0 12px!important;display:block}
+#start.blad #startTekst{color:#f5c599;font-weight:500}
+#bladSzczegoly{display:grid;gap:12px;margin-top:4px}
+#bladSzczegoly h3{margin:0 0 5px;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:#dba26b}
+#bladSzczegoly .bladBox{background:#0f0e0d;border:1px solid #ffffff1c;border-radius:10px;padding:10px 12px;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;color:#e5dfd8;white-space:pre-wrap;word-break:break-word;margin:0}
+#bladSzczegoly .bladLista{margin:0;padding:0;list-style:none;display:grid;gap:4px;font-size:13px}
+#bladSzczegoly .bladLista li{display:flex;gap:8px;align-items:baseline}
+#bladSzczegoly .bladLista b{flex:none;width:16px;text-align:center}
+#bladSzczegoly .bladOk{color:#7cd992}#bladSzczegoly .bladZle{color:#ff8a80}#bladSzczegoly .bladUwa{color:#ffd180}
+#bladSzczegoly .bladAkcje{display:flex;flex-wrap:wrap;gap:8px;margin-top:2px}
+#bladSzczegoly .bladAkcje button{border:1px solid #ffffff38;background:#2a2622;color:#f2eeea;border-radius:8px;min-height:40px;padding:7px 12px;font-size:13px;font-weight:500}
+#bladSzczegoly .bladAkcje button.gl{background:#dba26b;border-color:#dba26b;color:#1b1917;font-weight:600}
 #zdjecieStart{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;transition:opacity .4s;z-index:1}
 </style>
-<div id="start"><div id="startKarta" role="status"><strong>Kolumna Gemstone Destinatio</strong><p id="startWiersz"><span id="startTekst">Otwieram konfigurator</span><span id="startProc" aria-hidden="true">2%</span></p><i><b id="pasek"></b></i><p id="startDopisek" hidden>Pierwsze otwarcie trwa dłużej, następne będą szybsze.</p></div></div>
+<div id="start"><div id="startKarta" role="status"><strong>Kolumna Gemstone Destinatio</strong><p id="startWiersz"><span id="startTekst">Otwieram konfigurator</span><span id="startProc" aria-hidden="true">2%</span></p><i><b id="pasek"></b></i><p id="startDopisek" hidden>Pierwsze otwarcie trwa dłużej, następne będą szybsze.</p><div id="bladSzczegoly" hidden></div></div></div>
 <script>
 // Ekran startowy: działa, zanim wczyta się reszta strony. Sam pobiera tekstury, więc postęp liczy się z prawdziwych bajtów.
 {
@@ -49,7 +63,29 @@ window.start={pliki,klucz,gotowe(ostre){if(koniec)return;koniec=true;clearInterv
   $('pasek').style.transform='none';$('startProc').textContent='100%';const s=$('start'),m=document.querySelector('main'),z=$('zdjecieStart');
   // gdy zdjęcie pasuje co do piksela, zostaje jeszcze chwilę pod panelem, aż obraz 3D się wyostrzy
   if(zd&&Math.abs(zd.w-m.clientWidth)<3&&Math.abs(zd.h-m.clientHeight)<3){z.src=zd.obraz;z.hidden=false;const t=performance.now(),zdejmij=()=>{z.style.opacity=0;setTimeout(()=>{z.hidden=true},420);clearInterval(c);for(const e of['pointerdown','wheel','keydown'])removeEventListener(e,zdejmij,true)},c=setInterval(()=>{if(ostre()||performance.now()-t>3500)zdejmij()},80);for(const e of['pointerdown','wheel','keydown'])addEventListener(e,zdejmij,true)}
-  s.style.opacity=0;s.style.pointerEvents='none';setTimeout(()=>{s.style.display='none'},480);for(const f in pliki)delete pliki[f]}};
+  s.style.opacity=0;s.style.pointerEvents='none';setTimeout(()=>{s.style.display='none'},480);for(const f in pliki)delete pliki[f]},
+  zatrzymaj(){koniec=true;clearInterval(zegar)}};
+// Awaryjny komunikat, gdyby nie załadował się app.js lub three.js (np. stary Android / brak importmap / błąd sieci CDN).
+const pokazAwaryjnie=(tytul,szczegol)=>{
+  if(window.__bladZgloszony||koniec)return;window.__bladZgloszony=true;koniec=true;clearInterval(zegar);
+  const s=$('start'),p=$('pasek').parentNode,box=$('bladSzczegoly');s.hidden=false;s.style.display='';s.style.opacity=1;s.classList.add('blad');
+  $('startTekst').textContent=tytul;p.hidden=$('startProc').hidden=$('startDopisek').hidden=true;
+  let glInfo='nie sprawdzono';try{const cv=document.createElement('canvas'),g2=cv.getContext('webgl2'),g=g2||cv.getContext('webgl');if(!g)glInfo='brak WebGL';else{const d=g.getExtension('WEBGL_debug_renderer_info');glInfo=`${g2?'WebGL 2':'WebGL 1 (za stary)'} | ${d?g.getParameter(d.UNMASKED_RENDERER_WEBGL):g.getParameter(g.RENDERER)} | float:${!!g.getExtension('EXT_color_buffer_float')} blend:${!!g.getExtension('EXT_float_blend')} half:${!!g.getExtension('EXT_color_buffer_half_float')}`;g.getExtension('WEBGL_lose_context')?.loseContext()}}catch(ex){glInfo=`błąd testu WebGL: ${ex}`}
+  const raport=[`Błąd: ${tytul}`,`Szczegół: ${szczegol}`,`Ekran: ${innerWidth}×${innerHeight}, DPR ${devicePixelRatio}`,`WebGL: ${glInfo}`,`Przeglądarka: ${navigator.userAgent}`,`Adres: ${location.href}`].join('\n');
+  box.hidden=false;box.replaceChildren();
+  const h=document.createElement('h3');h.textContent='Wykryta konfiguracja';
+  const pre=document.createElement('pre');pre.className='bladBox';pre.textContent=raport;
+  const h2=document.createElement('h3');h2.textContent='Wymagania do działania konfiguratora';
+  const ul=document.createElement('ul');ul.className='bladLista';
+  for(const tx of['Aktualna przeglądarka: Chrome 89+ (Android/desktop), Safari 16.4+, Edge lub Firefox (obsługa WebGL 2 i importmap).','Akceleracja sprzętowa GPU oraz bufor zmiennoprzecinkowy (EXT_color_buffer_float lub EXT_color_buffer_half_float).','Co najmniej 4 bufory wyjściowe MRT i 14–16 jednostek tekstur w shaderze fragmentów.','Dostęp do CDN (cdn.jsdelivr.net) dla three.js oraz do plików tekstur konfiguratora.'])
+    {const li=document.createElement('li'),b=document.createElement('b');b.textContent='•';b.className='bladUwa';li.append(b,tx);ul.append(li)}
+  const ak=document.createElement('div');ak.className='bladAkcje';
+  const kop=document.createElement('button');kop.className='gl';kop.textContent='Kopiuj raport';kop.onclick=async()=>{try{await navigator.clipboard.writeText(raport);kop.textContent='Skopiowano'}catch{const r=document.createRange();r.selectNodeContents(pre);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);kop.textContent='Zaznaczono tekst'}};
+  const od=document.createElement('button');od.textContent='Odśwież';od.onclick=()=>location.reload();
+  ak.append(kop,od);box.append(h,pre,h2,ul,ak)};
+addEventListener('error',e=>{if(window.__appStart)return;if(e?.message)pokazAwaryjnie('Nie udało się załadować konfiguratora (błąd przed uruchomieniem silnika 3D).',`${e.message}${e.filename?' @ '+e.filename+':'+e.lineno:''}`);else{const u=e?.target?.src||e?.target?.href||'';if(u&&/three\.module|app\.js|silnik\.js|shader\.js|uklad\.js/i.test(u))pokazAwaryjnie('Nie udało się pobrać pliku skryptu konfiguratora.',`Błąd ładowania: ${u}`)}},true);
+addEventListener('unhandledrejection',e=>{if(!window.__appStart)pokazAwaryjnie('Nie udało się załadować konfiguratora (odrzucenie podczas startu).',String(e?.reason?.message??e?.reason??'nieznany błąd'))});
+setTimeout(()=>{if(!window.__appStart&&!koniec)pokazAwaryjnie('Moduły konfiguratora nie uruchomiły się na czas.','Sprawdź połączenie z cdn.jsdelivr.net (three.js), wersję przeglądarki (importmap wymaga Chrome 89+ / Safari 16.4+) oraz czy pliki .js są wgrane obok index.html.')},12000);
 const l=document.createElement('link');l.rel='stylesheet';l.href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&display=swap";document.head.append(l);
 }
 </script>

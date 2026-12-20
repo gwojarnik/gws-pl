@@ -146,9 +146,20 @@ export class Silnik {
     const r = this.r = new THREE.WebGLRenderer({canvas, antialias: false, alpha: false, depth: false, powerPreference: 'high-performance'});
     r.autoClear = false; r.setPixelRatio(1);
     const gl = r.getContext();
-    const pelna = gl.getExtension('EXT_color_buffer_float') && gl.getExtension('EXT_float_blend');
-    if (!pelna && !gl.getExtension('EXT_color_buffer_half_float') && !gl.getExtension('EXT_color_buffer_float')) throw new Error('brak buforów zmiennoprzecinkowych');
-    this.typ = pelna ? THREE.FloatType : THREE.HalfFloatType; this.bufor = pelna ? new Float32Array(4) : new Uint16Array(4);
+    const q = new URLSearchParams(globalThis.location?.search ?? '');
+    if (!r.capabilities.isWebGL2) throw new Error('Brak obsługi WebGL 2 (wymagany do shaderów GLSL ES 3.00 i buforów MRT).');
+    const maxDraw = gl.getParameter(gl.MAX_DRAW_BUFFERS), maxAttach = gl.getParameter(gl.MAX_COLOR_ATTACHMENTS);
+    if (Math.min(maxDraw, maxAttach) < 4) throw new Error(`Za mało równoczesnych buforów wyjściowych MRT (${Math.min(maxDraw, maxAttach)}, wymagane 4).`);
+    const maxJedn = gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS);
+    if (maxJedn < 14) throw new Error(`Za mało jednostek tekstur w shaderze fragmentów (${maxJedn}, wymagane co najmniej 14).`);
+    const extFloat = gl.getExtension('EXT_color_buffer_float'), extBlend = gl.getExtension('EXT_float_blend'), extHalf = gl.getExtension('EXT_color_buffer_half_float');
+    const pelna = !!(extFloat && extBlend);
+    if (!pelna && !extHalf && !extFloat) throw new Error('Brak obsługi buforów zmiennoprzecinkowych (EXT_color_buffer_float lub EXT_color_buffer_half_float).');
+    const wymusPolowke = q.get('polowka') === '1';
+    this.typ = pelna && !wymusPolowke ? THREE.FloatType : THREE.HalfFloatType;
+    this.typBuforaBlad = wymusPolowke ? 'wymuszony tryb 16-bit (?polowka=1)' : !pelna ? 'brak EXT_color_buffer_float + EXT_float_blend → używam HalfFloatType (16-bit)' : null;
+    this.bufor = this.typ === THREE.FloatType ? new Float32Array(4) : new Uint16Array(4);
+    this.shaderBlad = null;
     this.kam = new THREE.PerspectiveCamera(32, 1, 10, 1e4); this.kam.up.set(0, 0, 1);
     this.scena = new THREE.Scene(); this.orto = new THREE.Camera();
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
@@ -169,8 +180,8 @@ export class Silnik {
     this.mF = M(filtr, {t0: null, t1: null, t2: null, t3: null, uK: 1, uSig: 1, uWl: 0, uPer: false});
     this.mW = M(wywolaj, {t0: null, t1: null, t2: null, t3: null, r0: null, r1: null, uPas: 0, uIsk: false, uStopa: 1});
     this.mP = M(pokaz, {tA: null, tA2: null, tB: null, uMix: 0, uMix2: 0, uCan: new THREE.Vector2()});
-    const q = new URLSearchParams(globalThis.location?.search ?? '');
-    this.uAdaptive = ADAPTACJA === 1 && q.get('adaptacja') !== '0' && pelna ? 1 : 0; this.adaptBlad = ADAPTACJA === 1 && q.get('adaptacja') !== '0' && !pelna ? 'brak EXT_color_buffer_float + EXT_float_blend (RGBA32F)' : null;
+    this.uAdaptive = ADAPTACJA === 1 && q.get('adaptacja') !== '0' && pelna && !wymusPolowke ? 1 : 0;
+    this.adaptBlad = ADAPTACJA === 1 && q.get('adaptacja') !== '0' && this.uAdaptive === 0 ? (wymusPolowke ? 'wyłączone w trybie 16-bit (?polowka=1)' : 'brak EXT_color_buffer_float + EXT_float_blend (RGBA32F)') : null;
     this.mAp = M(adaptPrzed, {tAcc: null, tStat: null, uB: 0, uN: 0, uProg: PROG_ADAPT, uNmin: N_MIN, uOcen: false});
     this.mAj = M(adaptJas, {tAcc: null});
     this.mAz = M(adaptZnacz, {tPrev: null}, {colorWrite: false, stencilWrite: true, stencilFunc: THREE.AlwaysStencilFunc, stencilRef: 1, stencilFuncMask: 0xff, stencilWriteMask: 0xff, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.ReplaceStencilOp});
@@ -178,12 +189,27 @@ export class Silnik {
     this.mAs = M(adaptStat, {tAcc: null, tPrev: null, uN: 0, uW: 1}, {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, transparent: true, ...pomin0});
     this.pomin0 = pomin0; this.ostatniaAdapt = null;
     this.zestawy = {still: this.zestaw(), foto: this.zestaw()};
-    if (this.uAdaptive === 1) {
-      const z = this.zestawy.still; let ok = true;
-      for (const k of ['acc', 'stat', 'jas']) { r.setRenderTarget(z[k]); if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) { ok = false; this.adaptBlad = `niepełny bufor ${k} (0x${gl.checkFramebufferStatus(gl.FRAMEBUFFER).toString(16)})`; break; } }
-      r.setRenderTarget(null);
-      if (!ok) { this.uAdaptive = 0; this.zestawy = {still: this.zestaw(), foto: this.zestaw()}; }
+    // Sprawdzenie kompletności buforów MRT (na części GPU Androida FloatType 4×RGBA32F albo R32F nie są kompletne).
+    const sprawdzFbo = (z, klucze) => { for (const k of klucze) { r.setRenderTarget(z[k]); const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER); if (st !== gl.FRAMEBUFFER_COMPLETE) { r.setRenderTarget(null); return [k, st]; } } r.setRenderTarget(null); return null; };
+    if (this.typ === THREE.FloatType) {
+      const failAcc = sprawdzFbo(this.zestawy.still, ['acc']);
+      if (failAcc) {
+        this.typBuforaBlad = `niepełny bufor ${failAcc[0]} FloatType (0x${failAcc[1].toString(16)}) → przełączono na HalfFloatType (16-bit)`;
+        this.adaptBlad = this.adaptBlad ?? 'wyłączone po przełączeniu na HalfFloatType';
+        this.typ = THREE.HalfFloatType; this.uAdaptive = 0; this.bufor = new Uint16Array(4);
+        this.zestawy = {still: this.zestaw(), foto: this.zestaw()};
+      }
     }
+    if (this.uAdaptive === 1) {
+      const failAd = sprawdzFbo(this.zestawy.still, ['stat', 'jas']);
+      if (failAd) {
+        this.adaptBlad = `niepełny bufor ${failAd[0]} (0x${failAd[1].toString(16)})`;
+        this.uAdaptive = 0;
+        this.zestawy = {still: this.zestaw(), foto: this.zestaw()};
+      }
+    }
+    const failMin = sprawdzFbo(this.zestawy.still, ['acc', 'a', 'b', 'ldr']);
+    if (failMin) throw new Error(`Niepełny bufor obrazu ${failMin[0]} (${this.typ === THREE.FloatType ? 'FloatType' : 'HalfFloatType'}, status 0x${failMin[1].toString(16)}).`);
     this.w1 = this.warstwa(); this.w2 = this.warstwa(); this.nr = 0; this.poziom = 3; this.arkusze = {}; this.maskPoz = 0; this.maskJest = true; this.maskAlfa = 1; this.kamienie = {};
     this.koszt = 40;                    // ms na milion próbek, mierzone na bieżąco
     this.zas = 0; this.le = this.pr = this.go = 0; this.widok = {obrot: 0, wys: KADR.wys, odl: KADR.odl, cel: V(...KADR.cel)};
@@ -201,12 +227,17 @@ export class Silnik {
     this.hdriWl = q.has('hdri') ? q.get('hdri') === '1' : HDRI === 1; this.hdriBlad = null;
     if (this.hdriWl) this.hdri(1).catch(e => { this.hdriBlad = String(e); console.error(e); });
   }
-  // karta urządzenia do ?diag=1 (czytana dopiero na żądanie, żeby nie dotykać rozszerzeń bez potrzeby)
+  // karta urządzenia do ?diag=1 i ekranu błędu (czytana dopiero na żądanie, żeby nie dotykać rozszerzeń bez potrzeby)
   kartaUrzadzenia() {
-    const gl = this.gl, d = gl.getExtension('WEBGL_debug_renderer_info');
-    return {karta: d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER), producent: d ? gl.getParameter(d.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR), webgl: gl.getParameter(gl.VERSION),
-      extFloat: !!gl.getExtension('EXT_color_buffer_float'), extFloatBlend: !!gl.getExtension('EXT_float_blend'), extHalf: !!gl.getExtension('EXT_color_buffer_half_float'),
-      typBufora: this.typ === THREE.FloatType ? 'FloatType' : 'HalfFloatType', adaptacja: this.uAdaptive, hdri: this.mT.uniforms.uHdri.value, hdriBlad: this.hdriBlad, maxTex: gl.getParameter(gl.MAX_TEXTURE_SIZE), maxJedn: gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS)};
+    const gl = this.gl, d = gl.getExtension('WEBGL_debug_renderer_info'), lost = gl.isContextLost();
+    const safe = fn => { if (lost) return 'utracony kontekst'; try { return fn(); } catch (e) { return `błąd: ${e?.message ?? e}`; } };
+    return {karta: safe(() => d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)), producent: safe(() => d ? gl.getParameter(d.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR)), webgl: safe(() => gl.getParameter(gl.VERSION)),
+      isWebGL2: !!this.r.capabilities.isWebGL2, contextLost: lost, glErr: safe(() => gl.getError()),
+      extFloat: safe(() => !!gl.getExtension('EXT_color_buffer_float')), extFloatBlend: safe(() => !!gl.getExtension('EXT_float_blend')), extHalf: safe(() => !!gl.getExtension('EXT_color_buffer_half_float')),
+      typBufora: this.typ === THREE.FloatType ? 'FloatType' : 'HalfFloatType', typBuforaBlad: this.typBuforaBlad, adaptacja: this.uAdaptive, hdri: this.mT.uniforms.uHdri.value, hdriBlad: this.hdriBlad, shaderBlad: this.shaderBlad,
+      maxTex: safe(() => gl.getParameter(gl.MAX_TEXTURE_SIZE)), maxJedn: safe(() => gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS)),
+      maxDrawBuffers: safe(() => gl.getParameter(gl.MAX_DRAW_BUFFERS)), maxColorAttachments: safe(() => gl.getParameter(gl.MAX_COLOR_ATTACHMENTS)),
+      maxFragUniforms: safe(() => gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS)), maxVertUniforms: safe(() => gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS))};
   }
   // przy uAdaptive acc dostaje bufor szablonu (three.js zakłada go tylko razem z głębią: DEPTH24_STENCIL8), a zestaw 5. bufor stat (RGBA32F, też z szablonem — RG32F+blend gubi kontekst w Safari/WebKit)
   // i jednokanałowy jas (R32F: jasność średniej sprzed przebiegu); bez uAdaptive nic z tego nie powstaje
@@ -227,18 +258,33 @@ export class Silnik {
     const L = {tFront: 'front', tKraw: 'krawedz', tPodst: 'podstawa', tBokP: 'bokpodst', tCzolo: 'czolo', tBok: 'bok', tGora: 'gora', tTyl: 'tyl', tLen: 'len', tPos: 'posadzka'}, U = this.mT.uniforms;
     this.obrazy = {}; const pusta = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); pusta.needsUpdate = true; U.tKam.value = U.tArk.value = U.tProsty.value = pusta;
     const jeden = async (u, f) => { const t = await this.tekstura(f); U[u].value = t; this.obrazy[f] = t.image; };
-    const programy = Promise.all([this.mT, this.mG, this.mH, this.mF, this.mZ, this.mA, this.mW, this.mP, ...(this.uAdaptive ? [this.mAp, this.mAj, this.mAz, this.mAs] : [])].map(m => this.program(m)));
+    const listaProg = [[this.mT, 'trace(0)'], [this.mG, 'plan(0)'], [this.mH, 'pamiec'], [this.mF, 'filtr'], [this.mZ, 'zloz'], [this.mA, 'wygladz'], [this.mW, 'wywolaj'], [this.mP, 'pokaz'], ...(this.uAdaptive ? [[this.mAp, 'adaptPrzed'], [this.mAj, 'adaptJas'], [this.mAz, 'adaptZnacz'], [this.mAs, 'adaptStat']] : [])];
+    const programy = Promise.all(listaProg.map(([m, naz]) => this.program(m, naz)));
     this.prosty = jeden('tProsty', 'prosty').then(() => { if (this.s) { this.klucz = null; this.zestawy.still.grupy = null; this.ustaw(this.chce); } });   // nowa tekstura: zdjęcie liczy się całe   // słoje proste są potrzebne tylko w części fornirów i wnętrz, więc zwykle dochodzą później
     this.prosty.catch(() => {}); await Promise.all([programy, ...Object.entries(L).map(x => jeden(...x)), czekajNaProsty && this.prosty]);
   }
-  program(m) {
+  program(m, nazwa = 'shader') {
+    if (this.gl.isContextLost()) return Promise.reject(new Error(`Utracono kontekst WebGL przed kompilacją (${nazwa}).`));
+    const sprawdzProgram = () => {
+      if (this.gl.isContextLost()) { this.shaderBlad = `utracony kontekst WebGL podczas kompilacji (${nazwa})`; throw new Error(this.shaderBlad); }
+      const zly = (this.r.info.programs ?? []).find(pr => pr?.diagnostics && pr.diagnostics.runnable === false);
+      if (zly) {
+        const log = [zly.diagnostics.programLog, zly.diagnostics.fragmentShader?.log, zly.diagnostics.vertexShader?.log].filter(Boolean).join(' | ').slice(0, 600);
+        this.shaderBlad = `Błąd kompilacji ${nazwa}: ${log || 'program nie może się uruchomić'}`;
+        throw new Error(this.shaderBlad);
+      }
+    };
     const siatka = new THREE.Mesh(this.plat.geometry, m), sc = new THREE.Scene(); siatka.frustumCulled = false; sc.add(siatka);
     // W Safari/WebKit compileAsync bez scheduler.yield() potrafi zawisnąć > 2,5 s na rAF; na WebKit i dla małych shaderów kompilujemy wprost.
     const ua = globalThis.navigator?.userAgent ?? '', safari = /AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg/.test(ua);
-    if (safari || (m.fragmentShader?.length ?? 0) < 8000) { this.r.compile(sc, this.orto); return Promise.resolve(); }
+    if (safari || (m.fragmentShader?.length ?? 0) < 8000) { this.r.compile(sc, this.orto); sprawdzProgram(); return Promise.resolve(); }
     return Promise.race([
-      this.r.compileAsync(sc, this.orto),
-      new Promise(ok => setTimeout(() => { console.warn('compileAsync timeout >2.5s — przechodzę na compile()'); try { this.r.compile(sc, this.orto); } catch (e) { console.error(e); } ok(); }, 2500))
+      this.r.compileAsync(sc, this.orto).then(sprawdzProgram),
+      new Promise((ok, zle) => setTimeout(() => {
+        if (this.gl.isContextLost()) { this.shaderBlad = `utracony kontekst WebGL podczas compileAsync (${nazwa})`; return zle(new Error(this.shaderBlad)); }
+        console.warn(`compileAsync timeout >2.5s (${nazwa}) — przechodzę na compile()`);
+        try { this.r.compile(sc, this.orto); sprawdzProgram(); ok(); } catch (e) { zle(e); }
+      }, 2500))
     ]);
   }
   // pokój odsłuchowy wczytuje się dopiero po wybraniu: własne tekstury i własny program
@@ -246,7 +292,7 @@ export class Silnik {
     return this.wWnetrze ??= (async () => {
       const u = this.mT.uniforms; await Promise.all([['tDyw', 'pokoj/dywan'], ['tWn', 'pokoj/rzeczy'], ['tWz', 'pokoj/wzor']].map(async ([k, f]) => { const t = await this.tekstura(f); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; u[k].value = t; }));
       const [a, b] = this.programy[0], T = this.M(trace(1), {}, {blending: a.blending, blendSrc: a.blendSrc, blendDst: a.blendDst, blendEquation: a.blendEquation, transparent: true}), G = this.M(plan(1), {}); T.uniforms = a.uniforms; G.uniforms = b.uniforms;
-      await Promise.all([T, G].map(m => this.program(m)));
+      await Promise.all([this.program(T, 'trace(1) — pokój odsłuchowy'), this.program(G, 'plan(1) — pokój odsłuchowy')]);
       this.programy[1] = [T, G]; this.pomin = Math.max(this.pomin, 5);
     })().catch(e => { this.wWnetrze = null; throw e; });
   }

@@ -155,7 +155,7 @@ function pokaz() {
     $(id).querySelector('label').setAttribute('aria-pressed', !jest); $(id).querySelector('input').value = stan[k]; }
   for (const [k, , , , , f] of WSZ) { const e = $(k), [a, b] = zakres(stan, k); e.min = a; e.max = b; e.value = stan[k]; e.style.setProperty('--p', (stan[k] - a) / (b - a || 1) * 100 + '%'); $('o-' + k).textContent = f(stan[k]); }
   $('razem').checked = stan.razem; $('nZapis').textContent = JSON.stringify(konstrukcja(stan)) === zapisane ? 'Konstrukcja zapisana' : 'Niezapisane zmiany konstrukcji'; $('cofnij').disabled = !hist.length; tarcza();
-  if (silnik && stan.tlo === 'odsluch' && !silnik.programy[1]) { $('nWn').textContent = 'wczytuję pokój…'; silnik.wnetrze().then(() => { $('nWn').textContent = ''; }, () => { $('nWn').textContent = 'nie udało się wczytać, kliknij ponownie'; }); } else $('nWn').textContent = '';
+  if (silnik && stan.tlo === 'odsluch' && !silnik.programy[1]) { $('nWn').textContent = 'wczytuję pokój…'; silnik.wnetrze().then(() => { $('nWn').textContent = ''; }, e => { console.error(e); const m = String(e?.message ?? e); $('nWn').textContent = 'nie udało się wczytać pokoju'; const t = $('toast'); if (t) { t.textContent = `Pokój odsłuchowy niedostępny na tym urządzeniu (${m.slice(0, 140)}).`; t.classList.add('jest'); setTimeout(() => t.classList.remove('jest'), 6500); } }); } else $('nWn').textContent = '';
   if (silnik) { silnik.ustaw(doSilnika()); silnik.ruszono(); maskownica(); }
   try { localStorage.setItem(KLUCZ, JSON.stringify(bezKonstrukcji(stan))); localStorage.setItem('gws-bez-zmian', +(JSON.stringify(stan) === JSON.stringify({...BAZA}))); } catch {}
   dispatchEvent(new Event('stan'));
@@ -296,24 +296,145 @@ function zapamietajWidok() {
   const w = W(), d = kadr(0), k = window.start?.klucz(); if (!k || k === zdjKlucz || silnik.mix < 1 || anim || Math.abs(w.obrot - d[0]) > .002 || Math.abs(w.wys - d[1]) > .002 || Math.abs(w.odl / d[2] - 1) > .002) return; zdjKlucz = k;
   try { const m = Math.min(1, 1440 / silnik.W), x = document.createElement('canvas'); x.width = silnik.W * m; x.height = silnik.H * m; silnik.naEkran(); x.getContext('2d').drawImage(c, 0, 0, x.width, x.height); localStorage.setItem('gws-podglad-1', JSON.stringify({k, w: c.clientWidth, h: c.clientHeight, obraz: x.toDataURL('image/jpeg', .84)})); } catch {}
 }
-function blad(e) { console.error(e); $('start').hidden = false; $('start').style.display = ''; $('start').style.opacity = 1; $('startTekst').textContent = 'Nie udało się uruchomić grafiki 3D. Otwórz stronę w aktualnej przeglądarce (Chrome, Safari, Edge lub Firefox) z włączoną akceleracją sprzętową.'; $('pasek').parentNode.hidden = $('startProc').hidden = $('startDopisek').hidden = true; $('start').style.pointerEvents = ''; }
+let etapStart = 'inicjalizacja', aktywnySilnik = null;
+function urlZParam(zmiany) {
+  const u = new URL(location.href);
+  for (const [k, v] of Object.entries(zmiany)) { if (v == null) u.searchParams.delete(k); else u.searchParams.set(k, v); }
+  return u.toString();
+}
+function sondujWebGL(s) {
+  if (s) { try { return s.kartaUrzadzenia(); } catch {} }
+  const out = {isWebGL2: false, webgl: 'brak', karta: 'brak', producent: 'brak', extFloat: false, extFloatBlend: false, extHalf: false, maxTex: null, maxJedn: null, maxDrawBuffers: null, maxColorAttachments: null, maxFragUniforms: null, maxVertUniforms: null, typBufora: '—', typBuforaBlad: null, adaptacja: null, shaderBlad: null, contextLost: false, glErr: null};
+  let gl = null;
+  try {
+    const cv = document.createElement('canvas');
+    const g2 = cv.getContext('webgl2', {failIfMajorPerformanceCaveat: false});
+    gl = g2 || cv.getContext('webgl', {failIfMajorPerformanceCaveat: false});
+    if (!gl) return out;
+    const d = gl.getExtension('WEBGL_debug_renderer_info');
+    out.isWebGL2 = !!g2;
+    out.webgl = gl.getParameter(gl.VERSION);
+    out.karta = d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+    out.producent = d ? gl.getParameter(d.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR);
+    out.extFloat = !!gl.getExtension('EXT_color_buffer_float');
+    out.extFloatBlend = !!gl.getExtension('EXT_float_blend');
+    out.extHalf = !!gl.getExtension('EXT_color_buffer_half_float');
+    out.maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    out.maxJedn = gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS);
+    out.maxFragUniforms = gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS);
+    out.maxVertUniforms = gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS);
+    if (g2) { out.maxDrawBuffers = gl.getParameter(gl.MAX_DRAW_BUFFERS); out.maxColorAttachments = gl.getParameter(gl.MAX_COLOR_ATTACHMENTS); }
+    out.glErr = gl.getError();
+  } catch (ex) { out.webgl = `błąd testu: ${ex?.message ?? ex}`; }
+  finally { try { gl?.getExtension('WEBGL_lose_context')?.loseContext(); } catch {} }
+  return out;
+}
+function opisPrzyczyny(txt, k) {
+  const t = txt.toLowerCase();
+  if (!k.isWebGL2) return 'Ta przeglądarka nie udostępnia WebGL 2.';
+  if (t.includes('utracony kontekst') || t.includes('context lost') || k.contextLost) return 'System lub przeglądarka zamknęły kontekst graficzny WebGL (często z powodu braku pamięci GPU lub limitu czasu shadera na telefonie).';
+  if (t.includes('bufor') && t.includes('zmiennoprzecink')) return 'Karta graficzna nie obsługuje wymaganych buforów zmiennoprzecinkowych (float/half-float).';
+  if (t.includes('mrt') || t.includes('buforów wyjściowych')) return 'Karta graficzna nie obsługuje 4 równoczesnych buforów wyjściowych (MRT).';
+  if (t.includes('jednostek tekstur')) return 'Karta graficzna udostępnia za mało jednostek tekstur dla shadera.';
+  if (t.includes('kompilacji') || t.includes('shader')) return 'Nie udało się skompilować programu graficznego (shadera) na tym układzie GPU.';
+  if (t.includes('niepełny bufor')) return 'Karta graficzna nie zaakceptowała formatu bufora obrazu (framebuffer incomplete).';
+  if (t.includes('fetch') || t.includes('network') || t.includes('404')) return 'Nie udało się pobrać plików lub tekstur konfiguratora.';
+  return 'Nie udało się uruchomić grafiki 3D na tym urządzeniu.';
+}
+function blad(e, etap = etapStart) {
+  console.error('[blad]', etap, e);
+  window.__bladZgloszony = true;
+  window.start?.zatrzymaj?.();
+  const sEl = $('start'), box = $('bladSzczegoly');
+  sEl.hidden = false; sEl.style.display = ''; sEl.style.opacity = 1; sEl.classList.add('blad');
+  $('pasek').parentNode.hidden = $('startProc').hidden = $('startDopisek').hidden = true;
+  const msg = String(e?.message ?? e ?? 'nieznany błąd');
+  const k = sondujWebGL(aktywnySilnik || silnik);
+  const powod = opisPrzyczyny(msg, k);
+  $('startTekst').textContent = powod;
+
+  const takNie = v => v === true ? 'tak' : v === false ? 'NIE' : String(v ?? '—');
+  const linie = [
+    `Etap: ${etap}`,
+    `Błąd: ${msg}`,
+    ...(k.shaderBlad && k.shaderBlad !== msg ? [`Shader: ${k.shaderBlad}`] : []),
+    `Ekran: ${innerWidth} × ${innerHeight} px, DPR ${devicePixelRatio || 1}`,
+    `Wnętrze: ${WNETRZA[stan?.tlo] ?? stan?.tlo ?? '—'}`,
+    `WebGL: ${k.webgl} (WebGL 2: ${takNie(k.isWebGL2)})`,
+    `Karta GPU: ${k.karta}`,
+    `Producent: ${k.producent}`,
+    `Bufor: ${k.typBufora}${k.typBuforaBlad ? ' (' + k.typBuforaBlad + ')' : ''}`,
+    `Adaptacja: ${k.adaptacja === 1 ? 'włączona (RGBA32F)' : k.adaptacja === 0 ? 'wyłączona' : '—'}${aktywnySilnik?.adaptBlad ? ' (' + aktywnySilnik.adaptBlad + ')' : ''}`,
+    `EXT_color_buffer_float: ${takNie(k.extFloat)} | EXT_float_blend: ${takNie(k.extFloatBlend)} | EXT_color_buffer_half_float: ${takNie(k.extHalf)}`,
+    `MAX_DRAW_BUFFERS: ${k.maxDrawBuffers ?? '—'} | MAX_COLOR_ATTACHMENTS: ${k.maxColorAttachments ?? '—'}`,
+    `MAX_TEXTURE_SIZE: ${k.maxTex ?? '—'} | MAX_TEXTURE_IMAGE_UNITS: ${k.maxJedn ?? '—'}`,
+    `MAX_FRAGMENT_UNIFORM_VECTORS: ${k.maxFragUniforms ?? '—'} | MAX_VERTEX_UNIFORM_VECTORS: ${k.maxVertUniforms ?? '—'}`,
+    `contextLost: ${takNie(k.contextLost)} | gl.getError: ${k.glErr ?? '—'}`,
+    `Przeglądarka: ${navigator.userAgent}`,
+    `Adres: ${location.href}`,
+  ];
+  const raport = linie.join('\n');
+
+  const mk = (tag, cls, tx) => { const el = document.createElement(tag); if (cls) el.className = cls; if (tx != null) el.textContent = tx; return el; };
+  const wierszWym = (stanWym, tx) => {
+    const li = mk('li'), b = mk('b', stanWym === 'ok' ? 'bladOk' : stanWym === 'zle' ? 'bladZle' : 'bladUwa', stanWym === 'ok' ? '✓' : stanWym === 'zle' ? '✕' : '•');
+    li.append(b, tx); return li;
+  };
+  const floatOk = k.extFloat === true || k.extHalf === true;
+  const mrt = k.maxDrawBuffers != null && k.maxColorAttachments != null ? Math.min(k.maxDrawBuffers, k.maxColorAttachments) : null;
+  const h1 = mk('h3', '', 'Wykryta konfiguracja');
+  const pre = mk('pre', 'bladBox', raport);
+  const h2 = mk('h3', '', 'Wymagania do działania konfiguratora');
+  const ul = mk('ul', 'bladLista');
+  ul.append(
+    wierszWym(k.isWebGL2 ? 'ok' : 'zle', 'Obsługa WebGL 2 i akceleracja sprzętowa GPU (aktualny Chrome 89+, Safari 16.4+, Edge lub Firefox).'),
+    wierszWym(floatOk ? 'ok' : 'zle', 'Bufory zmiennoprzecinkowe: EXT_color_buffer_float (zalecane, z EXT_float_blend) lub EXT_color_buffer_half_float.'),
+    wierszWym(mrt == null ? 'uwa' : mrt >= 4 ? 'ok' : 'zle', `Co najmniej 4 równoczesne bufory wyjściowe MRT (wykryto: ${mrt ?? 'brak danych'}).`),
+    wierszWym(k.maxJedn == null ? 'uwa' : k.maxJedn >= 16 ? 'ok' : k.maxJedn >= 14 ? 'uwa' : 'zle', `Co najmniej 14 jednostek tekstur (16 dla pokoju odsłuchowego; wykryto: ${k.maxJedn ?? 'brak danych'}).`),
+    wierszWym(k.maxFragUniforms == null ? 'uwa' : k.maxFragUniforms >= 260 ? 'ok' : 'uwa', `Do pokoju odsłuchowego ok. 260 wektorów uniformów fragmentów (wykryto: ${k.maxFragUniforms ?? 'brak danych'}).`),
+    wierszWym('uwa', 'Na Androidzie zamknij inne karty (pamięć GPU), upewnij się, że oszczędzanie baterii nie ogranicza WebGL i wypróbuj przyciski poniżej.'),
+  );
+
+  const ak = mk('div', 'bladAkcje');
+  const kop = mk('button', 'gl', 'Kopiuj raport');
+  kop.onclick = async () => {
+    try { await navigator.clipboard.writeText(raport); kop.textContent = 'Skopiowano raport'; }
+    catch { const r = document.createRange(); r.selectNodeContents(pre); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); kop.textContent = 'Zaznaczono tekst'; }
+  };
+  const bAd = mk('button', '', 'Spróbuj bez adaptacji');
+  bAd.onclick = () => { location.href = urlZParam({adaptacja: '0'}); };
+  const b16 = mk('button', '', 'Tryb 16-bit (mniej pamięci)');
+  b16.onclick = () => { location.href = urlZParam({adaptacja: '0', polowka: '1'}); };
+  const od = mk('button', '', 'Odśwież');
+  od.onclick = () => location.reload();
+  ak.append(kop, bAd, b16, od);
+
+  box.hidden = false;
+  box.replaceChildren(h1, pre, h2, ul, ak);
+}
 
 async function start(zap) {
+  window.__appStart = true;
   if (zap?.stan) { stan = poprawny(zap.stan); hist = zap.hist ?? []; tryb = zap.tryb === 'konstruktor' ? 'konstruktor' : 'klient'; odlozone = zap.odlozone ?? null; zapisane = zap.zapisane ?? zapisane; }
   else { stan = wczytajZapis(); }
   pokaz(); if (!zap?.stan && PARAM('konstruktor') === '1') ustawTryb('konstruktor');   // ?konstruktor=1 tylko jako dodatek (K07): w ramce artefaktu może nie dotrzeć
   try {
-    const s = new Silnik(c); c.addEventListener('webglcontextlost', e => { e.preventDefault(); blad('utracony kontekst'); });
-    const pokoj = stan.tlo === 'odsluch' ? s.wnetrze().then(() => 1, () => 0) : 1;
+    etapStart = 'tworzenie silnika WebGL';
+    const s = new Silnik(c); aktywnySilnik = s;
+    c.addEventListener('webglcontextlost', e => { e.preventDefault(); blad(new Error('utracony kontekst WebGL (webglcontextlost)'), etapStart); });
+    etapStart = 'wczytywanie tekstur i kompilacja shaderów';
+    const pokoj = stan.tlo === 'odsluch' ? s.wnetrze().then(() => 1, err => { console.warn('Pokój odsłuchowy niedostępny na starcie:', err); return 0; }) : 1;
     await s.wczytaj(stan.tlo === 'salon' || stan.tlo === 'odsluch' || !!(FORNIRY[stan.fornir].prosty || FORNIRY[fornirFrontu()].prosty)); if (!await pokoj) stan.tlo = 'salon';
+    etapStart = 'konfiguracja sceny';
     s.prosty.catch(() => {}).then(() => probki(s.obrazy)).then(() => dispatchEvent(new Event('stan'))); silnik = s; window.silnik = s; s.ustaw(doSilnika());
     const r = c.parentNode.getBoundingClientRect(); s.rozmiar(r.width, r.height, devicePixelRatio || 1, window.uklad.dol()); window.uklad.start();
     Object.assign(s.widok, doWidoku(kadr(0))); masCel = stan.zalozona ? 0 : 1; ustawMas(masCel); pokaz();
     const roz = new ResizeObserver(() => { const r = c.parentNode.getBoundingClientRect(); if (r.width > 8 && r.height > 8) s.rozmiar(r.width, r.height, devicePixelRatio || 1, window.uklad.dol()); }); roz.observe(c.parentNode);
-    requestAnimationFrame(t => { petla(t); window.start?.gotowe(() => silnik.mix >= 1); });
+    etapStart = 'pierwsza klatka';
+    requestAnimationFrame(t => { try { petla(t); window.start?.gotowe(() => silnik.mix >= 1); } catch (err) { blad(err, 'pierwsza klatka'); } });
     if (PARAM('jakosc') === 'wysoka') s.jakosc = 'wysoka';
     if (PARAM('diag') === '1') diag();
-  } catch (e) { blad(e); }
+  } catch (e) { blad(e, etapStart); }
 }
 
 // ---------- karta urządzenia: ?diag=1 (także #diag=1) albo trzy szybkie kliknięcia w opis pod panelem. Dane do zrzutu ekranu z prawdziwego tabletu.
@@ -331,9 +452,12 @@ function diag() {
   const wiersze = () => {
     const s = silnik, c = s.czas32, fps = s.fpsRuch ? liczba(Math.round(s.fpsRuch)) : '— (obróć kolumnę)';
     return [['Karta urządzenia', ''], ['karta', k.karta], ['producent', k.producent], ['WebGL', k.webgl],
-      ['typBufora', polowkowa ? `${k.typBufora} — UWAGA: połówkowa precyzja (możliwy rozjazd kolorów)` : k.typBufora, polowkowa ? '#b3261e' : '#1e6b34'],
+      ['typBufora', polowkowa ? `${k.typBufora} — UWAGA: połówkowa precyzja (${k.typBuforaBlad || 'możliwy rozjazd kolorów'})` : k.typBufora, polowkowa ? '#b3261e' : '#1e6b34'],
       ['EXT_color_buffer_float', k.extFloat ? 'tak' : 'NIE', k.extFloat ? '' : '#8a6d00'], ['EXT_float_blend', k.extFloatBlend ? 'tak' : 'NIE', k.extFloatBlend ? '' : '#8a6d00'], ['EXT_color_buffer_half_float', k.extHalf ? 'tak' : 'nie'],
+      ['MAX_DRAW_BUFFERS / ATTACH', `${k.maxDrawBuffers} / ${k.maxColorAttachments}`, Math.min(k.maxDrawBuffers, k.maxColorAttachments) < 4 ? '#b3261e' : ''],
+      ['MAX_FRAGMENT_UNIFORM_VECTORS', k.maxFragUniforms, k.maxFragUniforms < 260 ? '#8a6d00' : ''],
       ['MAX_TEXTURE_SIZE', k.maxTex], ['MAX_TEXTURE_IMAGE_UNITS', k.maxJedn, k.maxJedn < 16 ? '#8a6d00' : ''], ['DPR', devicePixelRatio], ['rozmiar bufora', `${s.W} × ${s.H} (${liczba(s.W * s.H / 1e6)} Mpx)`],
+      ...(k.shaderBlad ? [['shaderBlad', k.shaderBlad, '#b3261e']] : []),
       ['profil', `${s.jakosc === 'wysoka' ? 'wysoka jakość' : 'auto'}, limit ${liczba(s.limit() / 1e6)} Mpx`], ['poziom / sufit', `${s.poziom} / ${s.sufit}`], ['FPS w ruchu', fps],
       ['zmiany poziomu', s.dziennik.join(', ') || '—'], ['pomiar ruchu', s.fence ? 'gl.fenceSync' : 'odczyt piksela co 4 klatki'], ['odświeżanie ekranu (szac.)', `ok. ${Math.round(1000 / s.okres)} Hz`],
       ['32 próbki', c ? `${liczba(c.ms / 1000)} s (${WNETRZA[c.tlo] ?? c.tlo}, ${liczba(c.px / 1e6)} Mpx)` : '— (czekam na zdjęcie)'], ['wnętrze', WNETRZA[s.s.tlo]],
