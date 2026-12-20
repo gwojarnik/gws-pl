@@ -1,0 +1,111 @@
+/* Panel ustawień: ciemne szkło na tle pokoju */
+main{position:relative;height:100%;--le:0px;--pr:0px;--do:0px;--go:0px;--kon:#8fc7dc}
+aside{display:contents;font-size:13px}
+#magazyn{display:none}
+.szklo{color-scheme:dark;color:var(--ink);--mut:#f0eae4;--line:#ffffff3d;--fill:#ffffff1f;background:rgb(24 22 20/.20);backdrop-filter:blur(8px) contrast(.88) brightness(.72) saturate(1.2);-webkit-backdrop-filter:blur(8px) contrast(.88) brightness(.72) saturate(1.2);border:1px solid #ffffff2e;box-shadow:0 10px 34px #0000002e,0 1px 3px #0000001f;border-radius:16px;text-shadow:0 1px 3px #000000b3,0 0 1px #00000080}
+.szklo button{font-size:13px}.szklo :is(#pdf,#zapisz,.zwin,[aria-pressed=true]){text-shadow:none}
+.ik{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+section+section{margin-top:14px}
+/* ujęcia, przybliżanie, komentarze */
+#widoki{left:calc(var(--le) + (100% - var(--le) - var(--pr))/2);bottom:calc(var(--do) + 14px);max-width:calc(100% - var(--le) - var(--pr) - 24px);transition:left .35s,bottom .35s;border-radius:12px}#widoki button{font-size:15px}
+#lupa{right:calc(var(--pr) + 14px);top:calc(var(--go) + 14px);transition:right .35s;border-radius:12px}#lupa button{font-size:22px}
+:is(#widoki,#lupa) button:hover{background:#ffffff26}
+#widoki,#lupa{background:rgb(24 22 20/.20);color:#f2eeea}
+#toast{z-index:30}
+/* skrzydło zajmuje cały bok, ale klikalne jest tylko szkło; w podglądzie łapie też margines, żeby panel nie znikał przy krawędzi */
+.sz{position:absolute;z-index:10;display:flex;flex-direction:column;pointer-events:none;right:0;top:0;bottom:0;width:306px;padding:12px}.sz[data-s=podglad]{pointer-events:auto;z-index:14}
+.cialo{pointer-events:auto;min-height:0;max-height:100%;display:flex;flex-direction:column;transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .2s,visibility .28s}
+.sz[data-s=zwiniety] .cialo{opacity:0;visibility:hidden;transform:translateX(60px)}
+.uchwyt{position:absolute;right:0;top:50%;translate:0 -50%;border-radius:14px 0 0 14px;border-right:0;z-index:9;display:grid;justify-items:center;overflow:hidden;transition:opacity .2s,visibility .2s;padding:0}
+.sz:not([data-s=zwiniety])+.uchwyt{opacity:0;visibility:hidden}
+.uchwyt button{border:0;background:none;display:grid;place-items:center;width:46px;min-height:46px}.uchwyt button:hover{background:var(--fill)}
+.uchwyt .nap{padding:14px 0;gap:10px;font-weight:600}.uchwyt .nap span{writing-mode:vertical-rl}.uchwyt .pin{border-top:1px solid var(--line)}
+.uchwyt::before{content:"";position:absolute;inset:auto 0 0;height:0;background:var(--acc);opacity:.35;pointer-events:none}.uchwyt.czeka::before{height:100%;transition:height .3s linear}
+.gl{display:flex;align-items:center;gap:10px;padding:12px 6px 10px 16px}.gl h1,.gl h2{font-size:16px;line-height:1.15;margin:0;flex:1;display:block;font-weight:600;white-space:nowrap}.gl h2{font-size:17px}.gl #wym{font-size:12px;margin:3px 0 0}
+.zwin{border:0;background:none;min-height:36px;border-radius:9px;display:flex;align-items:center;gap:6px;padding:0 9px;flex:none}.zwin:hover{background:var(--fill)}
+.sz[data-s=podglad] .zwin{background:var(--acc);color:var(--on);font-weight:600}
+.przew{overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;flex:1 1 auto;min-height:0}
+#info{margin:0;padding:12px 16px 14px;border-top:1px solid var(--line);font-size:12px}#pobInfo{margin:8px 0 0}#pobInfo:empty{display:none}
+.stopka{padding:10px 16px 12px;border-top:1px solid var(--line)}.dol #pdf{grid-column:auto;font-size:13px}.dol button{min-height:34px}
+#uwagi{margin:0 12px 10px}
+#zapis{position:static;margin:0 0 9px;padding:0;background:none;border:0}#zapisz{min-height:34px;font-size:13px;padding:4px 18px}
+.przy button,#zdejmij{background:#ffffff12}.dol button:not(#pdf){background:#00000038}#zestawy{grid-template-columns:1fr 1fr}
+.seg button{padding:2px 5px}.seg button[aria-pressed=true]{background:#f2eeea;color:#24201d;box-shadow:0 1px 3px #0003}section[data-s=nozki] .seg{grid-auto-columns:auto}
+#fornirySF>h3:first-child{margin-top:6px}
+/* dwa przełączniki w jednym bloku */
+.przelacz{display:flex;align-items:center;gap:11px;width:calc(100% - 24px);margin:0 12px;padding:8px 12px;border:0;border-radius:11px 11px 0 0;background:#0000002e;color:inherit;text-align:left}.przelacz.pk{margin-bottom:11px;border-radius:0 0 11px 11px;border-top:1px solid var(--line)}
+.przelacz b{flex:1;font-weight:600}.przelacz small{display:block;font-weight:400;font-size:12px;color:var(--mut)}
+.przelacz i{width:44px;height:26px;border-radius:99px;background:#ffffff4d;position:relative;flex:none;transition:background .2s}.przelacz i::after{content:"";position:absolute;width:20px;height:20px;border-radius:50%;background:#fff;top:3px;left:3px;transition:left .2s}
+.przelacz[aria-checked=true] i{background:var(--kon)}.przelacz[aria-checked=true] i::after{left:21px;background:#10242c}.pk[aria-checked=true] i{background:var(--acc)}.pk[aria-checked=true] i::after{background:#1b1917}
+/* lista części */
+.wiersz{width:100%;border:0;background:none;display:grid;grid-template-columns:22px minmax(0,1fr) 14px;gap:0 11px;align-items:center;text-align:left;padding:6px 14px;min-height:46px;border-top:1px solid var(--line)}
+.wiersz:hover{background:var(--fill)}.wiersz[aria-expanded=true]{background:#ffffff38}.wiersz .chip{grid-row:1/3}.wiersz b{font-weight:400;font-size:12px;color:var(--mut);line-height:1.2}.wiersz span{font-weight:600;line-height:1.25;grid-row:2;grid-column:2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wiersz .s{width:13px;height:13px;rotate:90deg;grid-row:1/3;grid-column:3;opacity:.7}
+.wiersz.kon b{color:var(--kon)}@media(max-height:820px){.wiersz{min-height:40px;padding-block:3px}}
+.chip{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--c,none) center/cover}.chip.k{box-shadow:inset 0 0 0 1px #8080808c}.chip .ik{width:18px;height:18px}.chip.k .ik{display:none}
+/* karta z ustawieniami i jej dziób */
+.karta{position:absolute;z-index:20;width:322px;display:flex;flex-direction:column;max-height:calc(100% - 24px);background:rgb(24 22 20/.28)}.karta[hidden]{display:none}.karta .przew{padding:2px 16px 16px}.karta section>h2{display:none}
+.karta .x{border:0;background:none;width:38px;height:38px;border-radius:9px;display:grid;place-items:center}.karta .x:hover{background:var(--fill)}
+.dziob{position:absolute;top:var(--dz,32px);left:100%;translate:0 -50%;border:9px solid transparent;border-left-color:#f2eeeacc;border-right:0}.wlewo .dziob{left:auto;right:100%;border:9px solid transparent;border-right-color:#f2eeeacc;border-left:0}
+/* punkty na kolumnie i ramka konstruktora */
+.pkt{position:absolute;left:0;top:0;width:34px;height:34px;margin:-17px 0 0 -17px;border:0;background:none;z-index:7;padding:0;transition:opacity .2s}
+.pkt::before{content:"";position:absolute;inset:7px;border-radius:50%;background:#fff;border:5px solid #24201d;box-shadow:0 0 0 2px #ffffffd9,0 2px 8px #0006;transition:inset .15s}.pkt:is(:hover,[aria-expanded=true])::before{inset:4px;border-color:#8a5526}.pkt.kon::before{border-color:#1f4f63}
+.pkt span{position:absolute;left:38px;top:4px;background:#24201d;color:#fff;border-radius:8px;padding:4px 9px;white-space:nowrap;font-size:13px;opacity:0;visibility:hidden;transition:opacity .15s}.pkt:is(:hover,:focus-visible):not([aria-expanded=true]) span{opacity:1;visibility:visible}
+.pkt.niema,.bez .pkt{opacity:0!important;visibility:hidden!important}
+.ramka{position:absolute;inset:0;pointer-events:none;z-index:8;display:none}html[data-tryb=konstruktor] .ramka{display:block;box-shadow:inset 0 0 0 4px #1f4f63}
+.ramka span{position:absolute;top:0;left:calc((100% - var(--pr))/2);translate:-50%;background:#1f4f63;color:#fff;padding:7px 14px;border-radius:0 0 12px 12px;font-weight:600;white-space:nowrap}
+/* telefon: panel od dołu z rozwijanymi sekcjami */
+.tel .sz{left:0;right:0;top:auto;width:auto;height:45vh;height:45dvh;max-height:45%;padding:8px;transition:height .28s cubic-bezier(.2,.8,.2,1),max-height .28s cubic-bezier(.2,.8,.2,1)}.tel .cialo{flex:1}.tel .sz[data-s=zwiniety] .cialo{transform:translateY(60px)}
+.tel .uchwyt{inset:auto 0 0;translate:none;display:flex;justify-content:center;border-radius:14px 14px 0 0;border-bottom:0}.tel .uchwyt .nap{flex:1;display:flex;justify-content:center;padding:0}.tel .uchwyt .nap span{writing-mode:initial}.tel .uchwyt .pin{border:0}
+.tel #tryby{gap:6px;background:none;padding:0 12px 10px;margin:0}.tel #tryby button{display:grid;grid-template-columns:auto 1fr;column-gap:9px;align-items:center;text-align:left;padding:8px 11px;border-radius:11px;border:1px solid var(--line);font-weight:600}
+.tel #tryby .ik{grid-row:1/3}.tel #tryby small{font-weight:400;font-size:12px}.tel #tryby button[aria-pressed=true]{background:var(--acc);color:var(--on);border-color:transparent}html[data-tryb=konstruktor] .tel #tryby button[aria-pressed=true]{background:var(--kon);color:#10242c}
+.ak{border-top:1px solid var(--line)}.akn{width:100%;border:0;background:none;display:grid;grid-template-columns:22px auto minmax(0,1fr) 14px;align-items:center;gap:10px;min-height:44px;padding:0 16px;text-align:left}
+.akn b{font-weight:600}.akn span{color:var(--mut);text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.akn .ik.s{width:14px;height:14px;transition:rotate .2s}.akn[aria-expanded=true] .s{rotate:180deg}.ak>.akt{padding:4px 16px 16px}.ak>.akt section>h2{display:none}
+.tel .przew>section{padding:14px 16px;border-top:1px solid var(--line)}.tel :is(.seg,.przy) button{min-height:44px}.tel #pobInfo{padding:0 16px 10px;margin:0}.tel #widoki button{font-size:13px}
+.suw label{grid-template-columns:minmax(0,1fr) 74px 66px}#sPolysk .suw label{grid-template-columns:minmax(0,1fr) 66px 84px}.suw:is(:hover,:focus-within,.akt) label,#sPolysk .suw:is(:hover,:focus-within,.akt) label{grid-template-columns:minmax(0,1fr) auto}
+#lupa,#widoki{z-index:5}
+/* K08: dyskretny podpis postępu w rogu podglądu (nie łapie kliknięć, pojawia się dopiero po 0,5 s oczekiwania) */
+#stan{position:absolute;left:calc(var(--le) + 14px);bottom:calc(var(--do) + 14px);z-index:4;pointer-events:none;display:flex;align-items:center;gap:8px;padding:6px 11px;border-radius:10px;background:rgb(24 22 20/.22);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:#f2eeea;font-size:12px;line-height:1.2;font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #0009;opacity:0;visibility:hidden;transition:opacity .5s,visibility .5s,bottom .35s}
+#stan.jest{opacity:.92;visibility:visible;transition-duration:.25s}
+#stan i{width:48px;height:3px;border-radius:2px;background:#ffffff38;overflow:hidden}#stan b{display:block;height:100%;background:#dba26b;transform-origin:left;transform:scaleX(var(--p,0));transition:transform .25s linear}
+#stanProc{min-width:3ch;text-align:right}
+@media(max-width:1023px){#stan{bottom:calc(var(--do) + 70px)}}
+/* K08: przełącznik A / B na podglądzie, pod przybliżaniem */
+#ab{position:absolute;right:calc(var(--pr) + 14px);top:calc(var(--go) + 120px);z-index:5;display:flex;align-items:center;gap:2px;padding:4px;border-radius:12px;background:rgb(24 22 20/.20);color:#f2eeea;transition:right .35s}
+#ab span{padding:0 8px 0 7px;font-weight:600;white-space:nowrap}
+#ab button{border:0;background:none;min-width:38px;height:38px;border-radius:8px;font-size:15px;font-weight:600}#ab button:hover{background:#ffffff26}
+#ab button[aria-pressed=true]{background:#f2eeea;color:#24201d;text-shadow:none}#ab .x{min-width:32px;font-size:19px;font-weight:400;opacity:.85}
+/* K08: porównanie i kod konfiguracji w karcie */
+.przy.dwa{grid-template-columns:1fr 1fr}section[data-s=porownaj]>h3:first-of-type{margin-top:0}section[data-s=porownaj] .seg{margin-bottom:6px}
+.opis{margin:6px 0 0;color:var(--mut);font-size:12px}.opis:empty{display:none}
+#kod{display:block;width:100%;min-height:62px;margin:0 0 6px;padding:7px 9px;resize:vertical;border:1px solid var(--line);border-radius:8px;background:#00000038;color:inherit;font:12px/1.35 ui-monospace,Menlo,Consolas,monospace;word-break:break-all;text-shadow:none}
+#kod:focus{border-color:var(--acc);outline:0}
+/* K09: opis obsługi pod „?”, tryb konstruktora jako mały przycisk w stopce, ostrzeżenia pod swoim suwakiem */
+.sdol{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px}.stopka>.sdol:first-child{margin-top:0}
+.szklo .pomoc{width:24px;height:24px;flex:none;border-radius:50%;border:1px solid var(--line);background:none;color:var(--mut);font-size:12px;font-weight:600;padding:0;line-height:1;opacity:.8}.pomoc:hover,.pomoc[aria-expanded=true]{background:var(--fill);opacity:1}
+.stopka #info{margin:10px 0 0;padding:9px 12px;border:0;border-radius:11px;background:#0000002e;line-height:1.4}.gl h1{user-select:none;-webkit-user-select:none}
+.przelacz.pk{border-radius:11px;border-top:0}
+.szklo .dkon{display:block;margin:0 0 0 auto;border:0;background:none;color:var(--mut);font-size:11.5px;padding:2px 0;opacity:.7;text-decoration:underline;text-underline-offset:2px;text-decoration-color:#ffffff40}.dkon:hover{opacity:1}.szklo .dkon[aria-checked=true]{color:var(--kon);opacity:1}
+.ostrz{margin:14px 0 8px;padding:6px 9px;border-radius:8px;background:#43301ce6;color:#fbe9d8;font-size:12px;line-height:1.35;border-left:3px solid #e0a050;text-shadow:none}.ostrz:empty{display:none}
+.uw b::after{content:" ⚠";color:#f0b35a}
+/* K10: telefon (390 × 844). Panel startowy zajmuje 45% wysokości, a kolumna stoi nad nim w całości. „Więcej” podnosi panel nad kolumnę
+   na czas przeglądania długiej listy, nie przesuwając samej kolumny. Przewijanie panelu tylko w pionie, bez przenoszenia na stronę. */
+.tel .sz.duzy{height:88vh;height:88dvh;max-height:calc(100% - 8px)}
+.tel .przew{touch-action:pan-y;overscroll-behavior:contain}
+.szklo .wiecej{display:none}.tel .szklo .wiecej{display:grid;place-items:center;width:44px;height:44px;flex:none;border:0;border-radius:9px;background:none;padding:0}.tel .wiecej:hover{background:var(--fill)}
+.tel .wiecej .ik{transition:rotate .2s}.tel .wiecej[aria-expanded=true] .ik{rotate:180deg}.tel .zwin{min-height:44px}.tel .gl{padding:6px 4px 6px 16px;gap:4px}
+/* K10: pasek ujęć zespolony z dolną krawędzią podglądu: pełna szerokość nad panelem, jeden wiersz, przyciski 44 px bez zawijania i ucinania */
+.tel #widoki{left:8px;right:8px;translate:none;max-width:none;bottom:calc(var(--do) + 8px);padding:3px;gap:1px;justify-content:space-between;overflow:hidden;transition:bottom .35s,opacity .2s,visibility .2s}
+/* podniesiony panel zasłania pasek ujęć i podpis postępu: chowamy je, żeby nie prześwitywały ciemną plamą przez rozmyte szkło */
+.tel.pw :is(#widoki,#stan){opacity:0;visibility:hidden}
+.tel #widoki button{flex:1 1 auto;height:44px;padding:0 3px;font-size:13px;white-space:nowrap}
+/* K10: suwak na telefonie i ekranie dotykowym działa od pierwszego dotyku. Nie powiększa się pod palcem (powiększanie przesuwało ścieżkę
+   pod palcem w trakcie gestu), tylko stale ma duży układ: nazwa i wartość nad pełną szerokością ścieżki, uchwyt 24 px.
+   touch-action: pan-y na suwaku: ruch w poziomie zmienia wartość od razu, ruch w pionie przewija panel i nie zmienia wartości.
+   Gest na panelu nie trafia do obrazu 3D, bo panel nie leży w płótnie, a płótno łapie palec tylko przy dotyku na nim samym. */
+@media(max-width:679px),(hover:none),(pointer:coarse){
+#uklad .suw.suw{height:auto;min-height:56px;z-index:auto}
+#uklad .suw.suw label{position:relative;inset:auto;display:grid;grid-template:22px 32px/minmax(0,1fr) auto;gap:0 10px;padding:2px 0;background:none;box-shadow:none;font-size:inherit;font-weight:600;border-radius:0}
+#uklad .suw.suw span{grid-area:1/1}#uklad .suw.suw output{grid-area:1/2;color:var(--ink)}
+#uklad .suw.suw input{--g:24px;grid-area:2/1/3/3;height:32px;touch-action:pan-y}
+#uklad .suw.suw input::-webkit-slider-runnable-track{height:4px}#uklad .suw.suw input::-webkit-slider-thumb{margin-top:calc(2px - var(--g)/2)}
+}
