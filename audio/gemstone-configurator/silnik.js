@@ -478,6 +478,7 @@ export class Silnik {
   czysc(z) {
     const gl = this.gl, st = this.r.state.buffers.stencil;
     this.bezPasa(z); this.r.setScissorTest(false);
+    this.r.state.buffers.color.setMask(true);
     st.setTest(false); st.setMask(0xff); st.setClear(0);
     this.r.setClearColor(0, 0);
     this.r.setRenderTarget(z.acc); gl.disable(gl.SCISSOR_TEST); this.r.clear(true, true, true);
@@ -499,10 +500,10 @@ export class Silnik {
     if (ocena) { this.mAz.uniforms.tPrev.value = z.jas.texture; for (const rt of [z.acc, z.stat]) { this.pas(rt, r, z); this.rys(this.mAz, rt); } }
   }
   // po przebiegu: jasność nowej partii z różnicy średnich, M2 i cnt (mieszanie addytywne w stat, szablon stat pomija zbiegłe)
-  dolicz(z, start, spp, r) { const S = this.mAs.uniforms; S.tAcc.value = z.acc.textures[3]; S.tPrev.value = z.jas.texture; S.uN.value = start; S.uW.value = spp; this.pas(z.stat, r, z); this.rys(this.mAs, z.stat); }
+  dolicz(z, start, spp, r) { const S = this.mAs.uniforms; S.tAcc.value = z.acc.textures[3]; S.tPrev.value = z.jas.texture; S.uN.value = start; S.uW.value = spp; this.pas(z.stat, r, z); try { this.rys(this.mAs, z.stat); } finally { this.r.state.buffers.stencil.setMask(0xff); } }
   // wycinek liczy prostokąty od pierwszego przebiegu: w nich stat i szablon od zera (acc nadpisze pierwszy przebieg z wagą 1)
   czyscAdapt(z, r) {
-    const st = this.r.state.buffers.stencil; st.setTest(false); st.setMask(0xff); st.setClear(0);
+    const st = this.r.state.buffers.stencil; this.r.state.buffers.color.setMask(true); st.setTest(false); st.setMask(0xff); st.setClear(0);
     this.r.setClearColor(0, 0); this.pas(z.stat, r, z); this.r.setRenderTarget(z.stat); this.r.clear(true, false, true);
     this.pas(z.acc, r, z); this.r.setRenderTarget(z.acc); this.r.clear(false, false, true);
   }
