@@ -59,12 +59,13 @@ const pliki={};for(const f in PLIKI){pliki[f]=pobierz(f,PLIKI[f]);pliki[f].catch
 const rysuj=()=>{if(koniec)return;const t=performance.now(),b=bajty/razem;if(b>=1&&!tG)tG=t;const g=tG?1-Math.exp(-2*(t-tG)/ileG):0;widac=Math.max(widac,.02+.70*b+.27*g);
   $('pasek').style.transform=`scaleX(${widac})`;$('startProc').textContent=Math.round(widac*100)+'%';$('startTekst').textContent=b<1?`Pobieram materiały: ${mb(bajty)} z ${mb(razem)} MB`:'Przygotowuję obraz 3D';if(t-t0>2500&&!zd)$('startDopisek').hidden=false};
 const zegar=setInterval(rysuj,120);rysuj();
-window.start={pliki,klucz,gotowe(ostre){if(koniec)return;koniec=true;clearInterval(zegar);try{localStorage.setItem('gws-czas-grafiki',Math.round(performance.now()-tG))}catch{}
+let tUkryj=0;
+window.start={pliki,klucz,gotowe(ostre){if(koniec||window.__bladZgloszony)return;koniec=true;clearInterval(zegar);try{localStorage.setItem('gws-czas-grafiki',Math.round(performance.now()-tG))}catch{}
   $('pasek').style.transform='none';$('startProc').textContent='100%';const s=$('start'),m=document.querySelector('main'),z=$('zdjecieStart');
   // gdy zdjęcie pasuje co do piksela, zostaje jeszcze chwilę pod panelem, aż obraz 3D się wyostrzy
   if(zd&&Math.abs(zd.w-m.clientWidth)<3&&Math.abs(zd.h-m.clientHeight)<3){z.src=zd.obraz;z.hidden=false;const t=performance.now(),zdejmij=()=>{z.style.opacity=0;setTimeout(()=>{z.hidden=true},420);clearInterval(c);for(const e of['pointerdown','wheel','keydown'])removeEventListener(e,zdejmij,true)},c=setInterval(()=>{if(ostre()||performance.now()-t>3500)zdejmij()},80);for(const e of['pointerdown','wheel','keydown'])addEventListener(e,zdejmij,true)}
-  s.style.opacity=0;s.style.pointerEvents='none';setTimeout(()=>{s.style.display='none'},480);for(const f in pliki)delete pliki[f]},
-  zatrzymaj(){koniec=true;clearInterval(zegar)}};
+  s.style.opacity=0;s.style.pointerEvents='none';tUkryj=setTimeout(()=>{if(!window.__bladZgloszony&&!s.classList.contains('blad'))s.style.display='none'},480);for(const f in pliki)delete pliki[f]},
+  zatrzymaj(){koniec=true;clearInterval(zegar);clearTimeout(tUkryj)}};
 // Awaryjny komunikat, gdyby nie załadował się app.js lub three.js (np. stary Android / brak importmap / błąd sieci CDN).
 const pokazAwaryjnie=(tytul,szczegol)=>{
   if(window.__bladZgloszony||koniec)return;window.__bladZgloszony=true;koniec=true;clearInterval(zegar);

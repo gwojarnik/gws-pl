@@ -143,7 +143,26 @@ const JL = 1, SIG = 1.5;
 const POZIOMY = [[.4, .2], [.55, .28], [.75, .34], [1, .42], [1, .52], [1, .66], [1, .85]];   // rozdzielczość planu i światła w ruchu
 export class Silnik {
   constructor(canvas) {
-    const r = this.r = new THREE.WebGLRenderer({canvas, antialias: false, alpha: false, depth: false, powerPreference: 'high-performance'});
+    let powodKontekstu = '';
+    const naBladKontekstu = e => { if (e?.statusMessage) powodKontekstu = e.statusMessage; };
+    canvas.addEventListener('webglcontextcreationerror', naBladKontekstu);
+    let r;
+    try {
+      try {
+        r = new THREE.WebGLRenderer({canvas, antialias: false, alpha: false, depth: false, powerPreference: 'high-performance'});
+      } catch (e1) {
+        // Na części telefonów z Androidem high-performance albo wcześniejsza awaria GPU powoduje odrzucenie kontekstu — próbujemy domyślnej polityki.
+        r = new THREE.WebGLRenderer({canvas, antialias: false, alpha: false, depth: false});
+      }
+    } catch (e) {
+      const m = powodKontekstu ? `${e?.message ?? e} (${powodKontekstu})` : String(e?.message ?? e);
+      throw new Error(m);
+    } finally {
+      canvas.removeEventListener('webglcontextcreationerror', naBladKontekstu);
+    }
+    this.r = r;
+    this.jestAndroid = /Android/i.test(globalThis.navigator?.userAgent ?? '');
+    this.powodKontekstu = powodKontekstu || null;
     r.autoClear = false; r.setPixelRatio(1);
     const gl = r.getContext();
     const q = new URLSearchParams(globalThis.location?.search ?? '');
@@ -360,8 +379,12 @@ export class Silnik {
   rozmiar(w, h, dpr, dol = 0) {     // dol: wysokość paska zasłaniającego dół kadru
     this.zas = dol / h; this.wym = [w, h, dpr]; this.przelicz(); this.ruszono();
   }
-  // limit pikseli bufora: 2,6 Mpx, a na ekranach DPR >= 2 najpierw 1,5 Mpx (podniesienie po pomiarze w danym wnętrzu albo ręcznie)
-  limit() { return !this.wym || this.wym[2] < 2 || this.jakosc === 'wysoka' || this.szybkie[this.s?.tlo] ? 2.6e6 : 1.5e6; }
+  // limit pikseli bufora: 2,6 Mpx, na ekranach DPR >= 2 najpierw 1,5 Mpx, a na Androidzie 0,75 Mpx (bezpieczniej dla pamięci GPU)
+  limit() {
+    if (this.jakosc === 'wysoka') return 2.6e6;
+    if (this.jestAndroid) return 0.75e6;
+    return !this.wym || this.wym[2] < 2 || this.szybkie[this.s?.tlo] ? 2.6e6 : 1.5e6;
+  }
   przelicz() {
     const [w, h, dpr] = this.wym, d = Math.min(dpr, 2), lim = this.limit(), m = d * Math.min(1, Math.sqrt(lim / (w * h * d * d)));
     this.limitTeraz = lim; this.W = Math.max(8, Math.round(w * m)); this.H = Math.max(8, Math.round(h * m));

@@ -304,10 +304,11 @@ function urlZParam(zmiany) {
 }
 function sondujWebGL(s) {
   if (s) { try { return s.kartaUrzadzenia(); } catch {} }
-  const out = {isWebGL2: false, webgl: 'brak', karta: 'brak', producent: 'brak', extFloat: false, extFloatBlend: false, extHalf: false, maxTex: null, maxJedn: null, maxDrawBuffers: null, maxColorAttachments: null, maxFragUniforms: null, maxVertUniforms: null, typBufora: '—', typBuforaBlad: null, adaptacja: null, shaderBlad: null, contextLost: false, glErr: null};
+  const out = {isWebGL2: false, webgl: 'brak', statusMessage: null, karta: 'brak', producent: 'brak', extFloat: false, extFloatBlend: false, extHalf: false, maxTex: null, maxJedn: null, maxDrawBuffers: null, maxColorAttachments: null, maxFragUniforms: null, maxVertUniforms: null, typBufora: '—', typBuforaBlad: null, adaptacja: null, shaderBlad: null, contextLost: false, glErr: null};
   let gl = null;
   try {
     const cv = document.createElement('canvas');
+    cv.addEventListener('webglcontextcreationerror', e => { if (e?.statusMessage) out.statusMessage = e.statusMessage; });
     const g2 = cv.getContext('webgl2', {failIfMajorPerformanceCaveat: false});
     gl = g2 || cv.getContext('webgl', {failIfMajorPerformanceCaveat: false});
     if (!gl) return out;
@@ -361,6 +362,7 @@ function blad(e, etap = etapStart) {
     `Ekran: ${innerWidth} × ${innerHeight} px, DPR ${devicePixelRatio || 1}`,
     `Wnętrze: ${WNETRZA[stan?.tlo] ?? stan?.tlo ?? '—'}`,
     `WebGL: ${k.webgl} (WebGL 2: ${takNie(k.isWebGL2)})`,
+    ...(k.statusMessage ? [`Powód odrzucenia WebGL: ${k.statusMessage}`] : []),
     `Karta GPU: ${k.karta}`,
     `Producent: ${k.producent}`,
     `Bufor: ${k.typBufora}${k.typBuforaBlad ? ' (' + k.typBuforaBlad + ')' : ''}`,
@@ -392,7 +394,7 @@ function blad(e, etap = etapStart) {
     wierszWym(mrt == null ? 'uwa' : mrt >= 4 ? 'ok' : 'zle', `Co najmniej 4 równoczesne bufory wyjściowe MRT (wykryto: ${mrt ?? 'brak danych'}).`),
     wierszWym(k.maxJedn == null ? 'uwa' : k.maxJedn >= 16 ? 'ok' : k.maxJedn >= 14 ? 'uwa' : 'zle', `Co najmniej 14 jednostek tekstur (16 dla pokoju odsłuchowego; wykryto: ${k.maxJedn ?? 'brak danych'}).`),
     wierszWym(k.maxFragUniforms == null ? 'uwa' : k.maxFragUniforms >= 260 ? 'ok' : 'uwa', `Do pokoju odsłuchowego ok. 260 wektorów uniformów fragmentów (wykryto: ${k.maxFragUniforms ?? 'brak danych'}).`),
-    wierszWym('uwa', 'Na Androidzie zamknij inne karty (pamięć GPU), upewnij się, że oszczędzanie baterii nie ogranicza WebGL i wypróbuj przyciski poniżej.'),
+    wierszWym('uwa', 'Na Androidzie po komunikacie „Error creating WebGL context” (często po awarii GPU): całkowicie zamknij Chrome z listy aplikacji i otwórz stronę w nowej karcie albo incognito; sprawdź w chrome://gpu, czy WebGL2 ma status „Hardware accelerated”.'),
   );
 
   const ak = mk('div', 'bladAkcje');
