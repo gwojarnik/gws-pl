@@ -74,12 +74,20 @@ bool hGr(vec3 ro,vec3 rd,vec3 iv,float tm,out float t,out vec3 n){ // maskownica
   vec3 p=ro+rd*t-(uGa+uGb)*.5,q=abs(p)-(uGb-uGa)*.5+3.;
   n=normalize(max(q,1e-4)*sign(p));return t<tm;}
 bool hCyl(vec3 ro,vec3 rd,vec2 c,float r,float a,float b,float tm,out float t,out vec3 n){
-  vec2 o=ro.xy-c;float A=dot(rd.xy,rd.xy),B=dot(o,rd.xy),C=dot(o,o)-r*r,D=B*B-A*C;
-  if(D<0.)return false;D=sqrt(D);float iz=1./rd.z,z0=(a-ro.z)*iz,z1=(b-ro.z)*iz;
-  float s0=(-B-D)/A,s1=(-B+D)/A,za=min(z0,z1),zb=max(z0,z1);t=max(s0,za);
-  if(t<=0.||t>=min(s1,zb)||t>tm)return false;
-  n=s0>za?vec3((o+rd.xy*t)/r,0.):vec3(0.,0.,-sign(rd.z));return true;}
-bool hKula(vec3 ro,vec3 rd,vec3 c,float r,float tm,out float t,out vec3 n){vec3 o=ro-c;float B=dot(o,rd),D=B*B-dot(o,o)+r*r;if(D<0.)return false;t=-B-sqrt(D);n=(o+rd*t)/r;return t>0.&&t<tm;}
+  vec2 o=ro.xy-c;float A=dot(rd.xy,rd.xy),s0=-1e9,s1=1e9,ts=0.;vec2 o2=o;
+  if(A>1e-8){ts=max(0.,-dot(o,rd.xy)/A);o2=o+rd.xy*ts;float tc=-dot(o2,rd.xy)/A;vec2 p=o2+rd.xy*tc;float D=r*r-dot(p,p);
+    if(D<0.)return false;float dt=sqrt(D/A);s0=ts+tc-dt;s1=ts+tc+dt;}
+  else if(dot(o,o)>=r*r)return false;
+  float za=-1e9,zb=1e9;
+  if(abs(rd.z)>1e-7){float z0=(a-ro.z)/rd.z,z1=(b-ro.z)/rd.z;za=min(z0,z1);zb=max(z0,z1);}
+  else if(ro.z<a||ro.z>b)return false;
+  t=max(s0,za);if(t<=0.||t>=min(s1,zb)||t>=tm)return false;
+  n=s0>za?vec3((o2+rd.xy*(t-ts))/r,0.):vec3(0.,0.,-sign(rd.z));return true;}
+bool hKula(vec3 ro,vec3 rd,vec3 c,float r,float tm,out float t,out vec3 n){
+  vec3 o=ro-c;float b=dot(o,rd),ts=max(0.,-b);vec3 o2=o+rd*ts;
+  float b2=dot(o2,rd);vec3 q=o2-b2*rd;float D=r*r-dot(q,q);if(D<0.)return false;
+  float s=-b2-sqrt(D);t=ts+s;if(t<=0.||t>=tm)return false;
+  n=(o2+rd*s)/r;return true;}
 
 // ---------- głośnik nisko-średniotonowy: głębokość powierzchni w punkcie q (mm od środka), jak w render_cad_v2.py
 vec2 wkr(vec2 q){float a0=1.9548,k=floor((atan(q.y,q.x)-a0)/(PI*.5)+.5)*PI*.5+a0;return vec2(length(q-95.2*vec2(cos(k),sin(k))),length(q-98.7*vec2(cos(k-.07),sin(k-.07))));}
@@ -119,9 +127,12 @@ struct Hit{float t;int id;vec3 p,n;};   // p i n w układzie kolumny dla jej cz�
 const int FRONT=1,BAZA=2,SKRZ=3,MASK=4,TERM=5,STOP=6,PODL=7,SCIANA=8,NISKI=9,AMT=10,TUNEL=11,POKOJ=12,KOMODA=13,WAZON=14,GRAM=15,STOLIK=16,MISA=17,COKOL=18,PLYTY=19,DYWAN=20,NOGA=36,NOGC=37,DYF=21,PANEL=22,LISC=23,DONICA=24,ZASL=25,KSIAZ=26,WZM=27,PIEN=28,GALKA=29;
 bool lok(int i){return i<=6||(i>=9&&i<=11)||i>=36;}
 // ścięty stożek o osi pionowej: promień ra na wysokości za, rb na zb
-bool hStz(vec3 ro,vec3 rd,vec2 c,float za,float zb,float ra,float rb,float tm,out float t,out vec3 n){vec2 o=ro.xy-c;float k=(rb-ra)/(zb-za),q=ra+k*(ro.z-za),A=dot(rd.xy,rd.xy)-k*k*rd.z*rd.z,B=dot(o,rd.xy)-k*q*rd.z,C=dot(o,o)-q*q,D=B*B-A*C;
-  float z0=((rd.z>0.?za:zb)-ro.z)/rd.z;t=1e9;bool j=false;vec2 e=o+rd.xy*z0;float rr=rd.z>0.?ra:rb;if(z0>0.&&dot(e,e)<rr*rr){t=z0;n=vec3(0,0,-sign(rd.z));j=true;}
-  if(D>0.){D=sqrt(D);for(int i=0;i<2;i++){float s=(-B+(i==0?-D:D))/(abs(A)<1e-7?1e-7:A),z=ro.z+rd.z*s;if(s>0.&&s<t&&z>=za&&z<=zb&&q+k*rd.z*s>0.){vec2 v=o+rd.xy*s;vec3 m=normalize(vec3(v/max(length(v),1e-5),-k));if(dot(m,rd)<0.){t=s;n=m;j=true;}}}}
+bool hStz(vec3 ro,vec3 rd,vec2 c,float za,float zb,float ra,float rb,float tm,out float t,out vec3 n){
+  float ts=max(0.,dot(vec3(c,.5*(za+zb))-ro,rd));vec3 r2=ro+rd*ts;vec2 o=r2.xy-c;
+  float k=(rb-ra)/(zb-za),q=ra+k*(r2.z-za),A=dot(rd.xy,rd.xy)-k*k*rd.z*rd.z,B=dot(o,rd.xy)-k*q*rd.z,C=dot(o,o)-q*q,D=B*B-A*C;
+  t=1e9;bool j=false;
+  if(abs(rd.z)>1e-7){float z0=((rd.z>0.?za:zb)-r2.z)/rd.z;vec2 e=o+rd.xy*z0;float rr=rd.z>0.?ra:rb;if(ts+z0>0.&&dot(e,e)<rr*rr){t=ts+z0;n=vec3(0,0,-sign(rd.z));j=true;}}
+  if(D>0.&&abs(A)>1e-7){D=sqrt(D);for(int i=0;i<2;i++){float s=(-B+(i==0?-D:D))/A,z=r2.z+rd.z*s;if(ts+s>0.&&ts+s<t&&z>=za&&z<=zb&&q+k*rd.z*s>0.){vec2 v=o+rd.xy*s;vec3 m=normalize(vec3(v/max(length(v),1e-5),-k));if(dot(m,rd)<0.){t=ts+s;n=m;j=true;}}}}
   return j&&t<tm;}
 #define NG(I) {h.t=t;h.id=I;h.n=n;z=true;if(cien)return true;}
 float nK(){return uNh/(uNo==1?41.:48.5);}                                         // wysokości części są podane dla nóżki 41 lub 48,5 mm i skalują się z suwakiem
@@ -145,11 +156,16 @@ float falda(float z){return uTlo==1&&z<420.?49.5*exp(-(z-55.)*(z-55.)/5625.):0.;
 // ---------- pokój: oś a w prawo wzdłuż ściany za kolumną, b od tej ściany ku widzowi, z w górę
 const vec2 GP=vec2(-775.,235.);          // oś talerza gramofonu
 bool gP=false;float gPix=.0006;            // pierwsze trafienie z aparatu: tylko wtedy liczymy wypukłość włosa dywanu
-bool hKap(vec3 ro,vec3 rd,vec3 pa,vec3 pb,float r,float tm,out float t,out vec3 n){vec3 ba=pb-pa,oa=ro-pa;
-  float bb=dot(ba,ba),bd=dot(ba,rd),bo=dot(ba,oa),ro2=dot(rd,oa),A=bb-bd*bd,B=bb*ro2-bo*bd,C=bb*dot(oa,oa)-bo*bo-r*r*bb,D=B*B-A*C;if(D<0.)return false;
-  t=(-B-sqrt(D))/max(A,1e-4);float y=bo+t*bd;
-  if(y<=0.||y>=bb){vec3 oc=y<=0.?oa:ro-pb;B=dot(rd,oc);D=B*B-dot(oc,oc)+r*r;if(D<0.)return false;t=-B-sqrt(D);}
-  vec3 p=oa+rd*t;n=(p-ba*clamp(dot(p,ba)/bb,0.,1.))/r;return t>0.&&t<tm;}
+bool hKap(vec3 ro,vec3 rd,vec3 pa,vec3 pb,float r,float tm,out float t,out vec3 n){
+  vec3 ba=pb-pa;float ll=length(ba);if(ll<1e-4)return hKula(ro,rd,pa,r,tm,t,n);
+  vec3 u=ba/ll,mid=.5*(pa+pb);float ts=max(0.,dot(mid-ro,rd));vec3 ro2=ro+rd*ts,oa=ro2-pa;
+  float ud=dot(u,rd),uo=dot(u,oa);vec3 v=rd-u*ud,w=oa-u*uo;float A=dot(v,v),t0=1e9;bool hit=false;
+  if(A>1e-7){float tc=-dot(w,v)/A;vec3 wp=w+v*tc;float D=r*r-dot(wp,wp);
+    if(D>=0.){float s=tc-sqrt(D/A),y=uo+s*ud;if(y>=0.&&y<=ll&&ts+s>0.){t0=s;hit=true;}}}
+  if(!hit){for(int k=0;k<2;k++){vec3 e=k==0?pa:pb;float st;vec3 sn;
+    if(hKula(ro,rd,e,r,min(tm,ts+t0),st,sn)){t0=st-ts;hit=true;}}}
+  t=ts+t0;if(!hit||t<=0.||t>=tm)return false;
+  vec3 p=oa+rd*t0;n=(p-u*clamp(dot(p,u),0.,ll))/r;return true;}
 #ifdef ODSLUCH
 // ---------- pokój odsłuchowy: dywan, szafka ze sprzętem i płytami, dyfuzor, panel pochłaniający, figowiec, len
 uniform sampler2D tDyw,tWn,tWz;uniform vec4 uLi[150],uKu[10];
@@ -194,9 +210,14 @@ bool hZas(vec3 o,vec3 d,vec3 iv,float tm,out float t,out vec3 n){float a,b;vec3 
   a=max(a,0.);float s=min((b-a)/26.,14.),f0=0.,f=0.;t=a+.5;for(int i=0;i<48;i++){vec3 p=o+d*t;if(t>b)return false;f=p.y-fal(p.x,p.z);if(i==0)f0=f;if(f*f0<0.){t-=s*abs(f)/(abs(f)+abs(f0));p=o+d*t;n=normalize(vec3(-(fal(p.x+.5,p.z)-fal(p.x-.5,p.z)),1.,0.));if(dot(n,d)>0.)n=-n;return t<tm&&t>.6;}f0=f;t+=s;}return false;}
 bool hPud(vec3 o,vec3 d,vec3 c,vec3 w,float k,float tm,out float t,out vec3 n){ // pudełko obrócone o kąt k
   float e=cos(k),s=sin(k);o-=c;o.xy=vec2(e*o.x+s*o.y,-s*o.x+e*o.y);d.xy=vec2(e*d.x+s*d.y,-s*d.x+e*d.y);bool z=hBox(o,1./d,-w,w,tm,t,n);n.xy=vec2(e*n.x-s*n.y,s*n.x+e*n.y);return z;}
-bool hWal(vec3 o,vec3 d,vec3 pa,vec3 pb,float r,float tm,out float t,out vec3 n){ // walec o dowolnej osi
-  vec3 ba=pb-pa,oc=o-pa;float bb=dot(ba,ba),bd=dot(ba,d),bo=dot(ba,oc),k2=bb-bd*bd,k1=bb*dot(oc,d)-bo*bd,k0=bb*dot(oc,oc)-bo*bo-r*r*bb,h=k1*k1-k2*k0;if(h<0.)return false;h=sqrt(h);
-  t=(-k1-h)/k2;float y=bo+t*bd;if(y>0.&&y<bb){n=(oc+t*d-ba*y/bb)/r;return t>0.&&t<tm;}t=((y<0.?0.:bb)-bo)/bd;if(abs(k1+k2*t)<h){n=ba*sign(y)/sqrt(bb);return t>0.&&t<tm;}return false;}
+bool hWal(vec3 o,vec3 d,vec3 pa,vec3 pb,float r,float tm,out float t,out vec3 n){ // walec o dowolnej osi (przesunięcie początku promienia dla precyzji float32)
+  vec3 ba=pb-pa;float ll=length(ba);if(ll<1e-4)return false;
+  vec3 u=ba/ll,mid=.5*(pa+pb);float ts=max(0.,dot(mid-o,d));vec3 o2=o+d*ts,oa=o2-pa;
+  float ud=dot(u,d),uo=dot(u,oa);vec3 v=d-u*ud,w=oa-u*uo;float A=dot(v,v);t=1e9;bool j=false;
+  if(A>1e-7){float tc=-dot(w,v)/A;vec3 wp=w+v*tc;float D=r*r-dot(wp,wp);
+    if(D>=0.){float s=tc-sqrt(D/A),y=uo+s*ud;if(y>=0.&&y<=ll&&ts+s>0.){t=ts+s;n=(oa+d*s-u*y)/r;j=true;}}}
+  if(abs(ud)>1e-6){float y0=ud>0.?0.:ll,s=(y0-uo)/ud;if(ts+s>0.&&ts+s<t){vec3 p=oa+d*s-u*y0;if(dot(p,p)<=r*r){t=ts+s;n=ud>0.?-u:u;j=true;}}}
+  return j&&t>0.&&t<tm;}
 const int TALERZ=30,PLYTA=31,CHROM=32,WKL=33,CZARNY=34,STOJAK=35;
 const vec3 PV=vec3(-560.,104.,675.);const vec2 RU=vec2(-.3700,.9290),RP=vec2(-.9290,-.3700);      // oś ramienia i kierunek ku osi talerza
 vec3 ram(float u,float v,float w){return PV+vec3(RU*u+RP*v,w);}
@@ -211,15 +232,15 @@ bool gramofon(vec3 o,vec3 d,vec3 iv,bool cien,inout Hit h){float t,a,b;vec3 n;bo
   if(hCyl(o,d,GP,3.6,648.,659.,h.t,t,n))G(CHROM)
   if(hKula(o,d,vec3(GP,659.),3.6,h.t,t,n))G(CHROM)
   // ramię z łożyskiem, przeciwwagą i główką
-  if(slab(o,iv,vec3(-690.,62.,625.),vec3(-526.,400.,700.),a,b,n)&&a<h.t){
+  if(slab(o,iv,vec3(-690.,50.,625.),vec3(-526.,400.,700.),a,b,n)&&a<h.t){
     if(hCyl(o,d,PV.xy,33.,625.,629.,h.t,t,n))G(CZARNY)
     if(hCyl(o,d,PV.xy,25.,629.,634.,h.t,t,n))G(CHROM)
     if(hCyl(o,d,PV.xy,12.5,634.,664.,h.t,t,n))G(CHROM)
     if(hPud(o,d,PV,vec3(11.,15.,10.5),atan(RP.y,RP.x),h.t,t,n))G(CZARNY)
     if(hWal(o,d,ram(0.,-19.,0.),ram(0.,19.,0.),6.5,h.t,t,n))G(CHROM)
-    for(int k=0;k<7;k++){float u=k==0?0.:60.+26.*float(k-1),w=k==0?60.:u+26.;   // rurka wygięta w łagodne S
+    for(int k=0;k<14;k++){float u=k==0?0.:60.+12.*float(k-1),w=k==0?60.:u+12.;   // rurka wygięta w łagodne S (14 odcinków)
       if(hKap(o,d,ram(u,-15.*smoothstep(62.,150.,u)+11.*smoothstep(158.,216.,u),-.027*u),ram(min(w,212.),-15.*smoothstep(62.,150.,w)+11.*smoothstep(158.,216.,w),-.027*w),4.2,h.t,t,n))G(CHROM)}
-    if(hWal(o,d,ram(207.,-6.4,-6.),ram(219.,-3.2,-6.4),6.6,h.t,t,n))G(CHROM)
+    if(hWal(o,d,ram(207.,-4.65,-5.59),ram(219.,-4.0,-5.91),6.6,h.t,t,n))G(CHROM)
     if(hPud(o,d,ram(238.,2.,-7.2),vec3(9.5,21.,1.5),atan(RP.y,RP.x)+.26,h.t,t,n))G(CZARNY)
     if(hPud(o,d,ram(240.,2.6,-14.8),vec3(8.,11.5,5.8),atan(RP.y,RP.x)+.26,h.t,t,n))G(WKL)
     if(hKap(o,d,ram(247.,-6.,-7.),ram(252.,-24.,-1.),1.5,h.t,t,n))G(CHROM)

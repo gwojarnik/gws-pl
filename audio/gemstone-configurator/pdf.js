@@ -10,7 +10,19 @@ export async function zrobPdf(silnik, s, tabela, uwagi, ujecia, postep, klient =
   for (const [w, f] of [['normal', F400], ['bold', F600]]) { d.addFileToVFS(`IS-${w}.ttf`, f); d.addFont(`IS-${w}.ttf`, 'IS', w); }
   const T = (t, x, y, r = 9, w = 'normal', o = {}, k = 36) => { d.setFont('IS', w).setFontSize(r).setTextColor(k, k - 4, k - 7); d.text(String(t), x, y, o); };
   const dzis = new Date().toLocaleDateString('pl-PL', {day: 'numeric', month: 'long', year: 'numeric'});
-  const stopka = n => { T('Kolumna Gemstone Destinatio', 14, 289, 8, 'normal', {}, 120); if (!klient) T(`${n} / 2`, 196, 289, 8, 'normal', {align: 'right'}, 120); };
+  const stopka = n => {
+    d.setLineWidth(.1); d.setDrawColor(223, 206, 192); d.setLineDashPattern([], 0); d.line(14, 284, 196, 284);
+    T('Kolumna Gemstone Destinatio', 14, 288, 8, 'normal', {}, 120); if (!klient) T(`${n} / 2`, 196, 288, 8, 'normal', {align: 'right'}, 120);
+    const pre = 'Dokument wygenerowany w konfiguratorze 3D ', brand = 'GW Systems', mid = ' · ', url = 'gws.pl';
+    let xp = 14;
+    const pisz = (txt, w, r, g, b) => { d.setFont('IS', w).setFontSize(6.5).setTextColor(r, g, b); d.text(txt, xp, 291.8); const sw = d.getTextWidth(txt); xp += sw; return sw; };
+    pisz(pre, 'normal', 138, 134, 130);
+    pisz(brand, 'bold', 154, 91, 42);
+    pisz(mid, 'normal', 150, 146, 142);
+    const xu = xp, wu = pisz(url, 'normal', 154, 91, 42);
+    d.setLineWidth(.1); d.setDrawColor(196, 148, 110); d.line(xu, 292.3, xu + wu, 292.3);
+    d.link(xu, 289.4, wu, 3.4, {url: 'https://gws.pl'});
+  };
 
   // ---------- strona 1: ujęcia
   T('Kolumna Gemstone Destinatio', 14, 21, 21, 'bold'); T(dzis, 196, 21, 9, 'normal', {align: 'right'}, 110);

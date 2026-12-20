@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="pl"><head><meta charset="utf-8">
 <title>Kolumna Gemstone Destinatio</title>
-<meta name="description" content="Konfigurator 3D kolumny głośnikowej Gemstone Destinatio. Pozwala zmieniać wymiary, skrzynię z forniru (dęby, egzotyczne, czeczoty, klon oko tygrysa) lub w kolorze lakieru, front z forniru, lakieru, betonu, spieku lub kamienia, maskownicę, terminale, nóżki (odsprzęgające, kolce, smukłe kolce), położenie głośników, połysk, światło i wnętrze (ciepłe studio, tło fotograficzne, salon, pokój odsłuchowy), a także obracać kolumnę, porównać dwa warianty (A / B), skopiować lub wczytać kod konfiguracji i pobrać PDF lub obraz JPG Full HD. Ustawienia są na półprzezroczystym panelu, który można zwinąć, oraz w punktach klikanych na kolumnie. Ma dwa widoki: klienta (domyślny, sama stylistyka) i konstruktora (wszystkie opcje, wymiary i rysunek wymiarowy w PDF). Obraz wygląda jak fotografia i jest liczony w przeglądarce śledzeniem promieni (three.js). Speaker configurator, product visualizer.">
+<meta name="description" content="Konfigurator 3D kolumny głośnikowej Gemstone Destinatio. Pozwala zmieniać wymiary, skrzynię z forniru (dęby, egzotyczne, czeczoty, klon oko tygrysa) lub w kolorze lakieru, front z forniru, lakieru, betonu, spieku lub kamienia, maskownicę, terminale, nóżki (odsprzęgające, kolce, smukłe kolce), położenie głośników, połysk, światło i wnętrze (ciepłe studio, tło fotograficzne, salon, pokój odsłuchowy), a także obracać kolumnę i pobrać PDF lub obraz JPG Full HD. Ustawienia są na półprzezroczystym panelu, który można zwinąć, oraz w punktach klikanych na kolumnie. Ma dwa widoki: klienta (domyślny, sama stylistyka) i konstruktora (wszystkie opcje, wymiary i rysunek wymiarowy w PDF). Obraz wygląda jak fotografia i jest liczony w przeglądarce śledzeniem promieni (three.js). Speaker configurator, product visualizer.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js"}}</script>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js"><link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.core.min.js"><link rel="modulepreload" href="silnik.js"><link rel="modulepreload" href="shader.js"><link rel="modulepreload" href="app.js">
@@ -113,7 +113,6 @@ header div:last-child{display:flex;gap:5px;flex:none}
   <canvas id="plotno" tabindex="0" role="application" aria-label="Kolumna w 3D. Strzałki obracają, plus i minus przybliżają i oddalają."></canvas>
   <div id="lupa" class="szklo"><button id="blizej" aria-label="Przybliż">+</button><button id="dalej" aria-label="Oddal">−</button></div>
   <div id="widoki" class="szklo" role="group" aria-label="Ujęcia"></div>
-  <div id="ab" class="szklo" role="group" aria-label="Porównanie wariantów" hidden><span id="abNapis" role="status"></span><button id="abPA" title="Pokaż wariant A">A</button><button id="abPB" title="Pokaż wariant B">B</button><button id="abPX" class="x" aria-label="Zakończ porównanie (usuń wariant A)" title="Zakończ porównanie">×</button></div>
   <div id="stan" aria-hidden="true"><span id="stanTekst">Wyostrzam…</span><i><b></b></i><span id="stanProc">0%</span></div>
   <div id="toast" role="status"></div>
   <img id="zdjecieStart" alt="" hidden>
@@ -138,11 +137,6 @@ header div:last-child{display:flex;gap:5px;flex:none}
 <section data-s="terminale"><h2>Terminale</h2><div class="seg" role="group" aria-label="Terminale"><button id="meZ">Złote</button><button id="meS">Srebrne</button><button id="meC">Czarne</button></div></section>
 <section data-s="nozki"><h2>Nóżki <span id="nNozki"></span></h2><div class="seg" role="group" aria-label="Rodzaj nóżek"><button id="noO">Odsprzęgające</button><button id="noK">Kolce</button><button id="noS">Smukłe kolce</button></div>
     <div class="seg" role="group" aria-label="Kolor nóżek"><button id="nkM">Jak terminale</button><button id="nkC">Czarne</button></div><div id="sNozki" class="kon"></div></section>
-<section data-s="porownaj"><h2>Porównaj i udostępnij</h2><h3>Porównanie A / B</h3>
-    <div class="seg" role="group" aria-label="Wariant na ekranie"><button id="abA">Wariant A</button><button id="abB">Wariant B</button></div>
-    <div class="przy dwa"><button id="abZapisz">Zapisz jako A</button><button id="abUsun">Usuń A</button></div><p id="abInfo" class="opis"></p>
-    <h3>Kod konfiguracji</h3><textarea id="kod" rows="3" spellcheck="false" autocomplete="off" aria-label="Kod konfiguracji" aria-describedby="kodInfo"></textarea>
-    <div class="przy dwa"><button id="kodKopiuj">Kopiuj kod</button><button id="kodWczytaj">Wczytaj kod</button></div><p id="kodInfo" class="opis" role="status">Skopiuj kod i wyślij go, a otrzymany kod wklej w pole i kliknij „Wczytaj kod”.</p></section>
 <section data-s="plik" class="dol"><button id="pdf">Pobierz PDF</button><button id="png">Pobierz obraz</button><button id="cofnij">Cofnij</button><button id="zeruj">Od nowa</button></section>
   <p id="pobInfo" role="status"></p>
   <p id="info" hidden>Przeciągnij, aby obrócić. Pociągnij mocno w górę, aby zajrzeć pod skrzynię na bas-refleks. Kółko lub dwa palce przybliżają, z klawiszem Shift przesuwasz kadr. Klawisz P zwija panel, a K chowa punkty. Kolory fornirów i kamieni są poglądowe, przed zamówieniem porównaj je z próbką.</p>

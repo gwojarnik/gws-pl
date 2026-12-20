@@ -86,7 +86,7 @@ function poprawny(s) {
   return porzadek(o);
 }
 let stan = poprawny(), hist = [], silnik;
-window.konf = {stan: () => stan, fornirFrontu: () => fornirFrontu(), tryb: () => tryb, ab: () => ab?.akt ?? null, kod: () => kodKonfiguracji()};   // dla uklad.js i testów
+window.konf = {stan: () => stan, fornirFrontu: () => fornirFrontu(), tryb: () => tryb};   // dla uklad.js i testów
 
 // ---------- dwa widoki: klient decyduje tylko o wyglądzie, konstruktor o wszystkim
 const KONSTRUKCJA = ['wysokosc', 'szerokosc', 'glebokosc', 'wysSkrzyni', 'szerTyl', 'wygiecie', 'rant', 'gruboscF', 'gruboscP', 'razem', 'odAmt', 'odNs', 'wysNozek'];
@@ -158,7 +158,6 @@ function pokaz() {
   if (silnik && stan.tlo === 'odsluch' && !silnik.programy[1]) { $('nWn').textContent = 'wczytuję pokój…'; silnik.wnetrze().then(() => { $('nWn').textContent = ''; }, () => { $('nWn').textContent = 'nie udało się wczytać, kliknij ponownie'; }); } else $('nWn').textContent = '';
   if (silnik) { silnik.ustaw(doSilnika()); silnik.ruszono(); maskownica(); }
   try { localStorage.setItem(KLUCZ, JSON.stringify(bezKonstrukcji(stan))); localStorage.setItem('gws-bez-zmian', +(JSON.stringify(stan) === JSON.stringify({...BAZA}))); } catch {}
-  pokazAB(); pokazKod();
   dispatchEvent(new Event('stan'));
 }
 
@@ -259,56 +258,6 @@ c.addEventListener('wheel', e => { e.preventDefault(); anim = null; if (silnik) 
 c.ondblclick = () => ujecie(0);
 c.onkeydown = e => { const k = {ArrowLeft: [-.12, 0], ArrowRight: [.12, 0], ArrowUp: [0, .07], ArrowDown: [0, -.07]}[e.key]; if (k) { e.preventDefault(); rusz(...k); } else if (e.key === '+' || e.key === '=') zblizenie(.88); else if (e.key === '-') zblizenie(1.14); };
 
-// ---------- porównanie A / B (K08): dwa komplety parametrów przełączane jednym kliknięciem. Zmiany trafiają do wariantu, który jest na ekranie,
-// a każdy wariant ma własną historię „Cofnij”. Przełączenie idzie zwykłą drogą ustaw() → ruszono(), więc kolor części liczy się szybkim wycinkiem (K04, K05).
-let ab = null;   // {A: {stan, hist}, B: {stan, hist} | null, akt: 'A' | 'B'}
-const migawka = () => ({stan: JSON.stringify(stan), hist: [...hist]});
-function nowyStan(s, h) {   // cały komplet parametrów naraz; h = historia wariantu, bez h zmiana wchodzi do bieżącej historii
-  const p = [stan.wysokosc, stan.glebokosc];
-  if (h) hist = [...h]; else { hist.push(JSON.stringify(stan)); if (hist.length > 60) hist.shift(); }
-  stan = s; zmien.trwa = false; kadrPo(p); pokaz();
-}
-function abZapisz() { ab = {A: migawka(), B: null, akt: 'B'}; pokaz(); toast('Zapisano wariant A. Zmień materiał, a potem przełączaj A i B.'); }
-function abPokaz(w) {
-  if (!ab || ab.akt === w) return;
-  ab[ab.akt] = migawka(); const m = ab[w]; ab.akt = w; nowyStan(poprawny(JSON.parse(m.stan)), m.hist);
-}
-function pokazAB() {
-  const jest = !!ab, nap = jest ? `Wariant ${ab.akt}` : '';
-  $('ab').hidden = !jest; $('abNapis').textContent = nap; $('abUsun').disabled = !jest; $('abZapisz').textContent = jest ? 'Nadpisz A' : 'Zapisz jako A'; $('abZapisz').title = jest ? 'Zapisz bieżący wygląd jako nowy wariant A' : 'Zapisz bieżący wygląd jako wariant A';
-  for (const w of ['A', 'B']) for (const id of ['ab' + w, 'abP' + w]) { $(id).disabled = !jest; $(id).setAttribute('aria-pressed', jest && ab.akt === w); }
-  $('abInfo').textContent = jest ? `Na ekranie: wariant ${ab.akt}. Zmiany trafiają do tego wariantu.` : 'Zapisz bieżący wygląd jako A, zmień materiał i przełączaj A i B jednym kliknięciem.';
-}
-$('abZapisz').onclick = abZapisz; $('abUsun').onclick = $('abPX').onclick = () => { ab = null; pokaz(); };
-for (const w of ['A', 'B']) $('ab' + w).onclick = $('abP' + w).onclick = () => abPokaz(w);
-
-// ---------- kod konfiguracji (K08 według K07 i D05): „v2:” + różnice względem BAZA jako JSON w Base64url. Działa w ramce artefaktu bez schowka i bez serwera.
-// Link #cfg=… jest tylko dodatkiem na własną domenę: strona go czyta przy starcie, ale nie zapisuje (w ramce nie zmienia adresu w pasku przeglądarki).
-// Zmiana wartości w BAZA zmienia znaczenie starych kodów: wtedy nowa wersja formatu (v3), a v2 czytany z kopią dawnej BAZA.
-const b64 = {na: t => btoa(String.fromCharCode(...new TextEncoder().encode(t))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''),
-  z: k => new TextDecoder().decode(Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)))};
-function kodKonfiguracji(s = stan) { const r = {}; for (const k in BAZA) if (s[k] !== BAZA[k]) r[k] = s[k]; return 'v2:' + b64.na(JSON.stringify(r)); }
-function odczytajKod(t) {   // zwraca pełny, sprawdzony stan albo null; znosi spacje, złamane wiersze i dopiski wokół kodu
-  const m = /v2:([A-Za-z0-9_-]+)/.exec(String(t ?? '').replace(/\s+/g, '')); if (!m) return null;
-  try { const r = JSON.parse(b64.z(m[1])); return r && typeof r === 'object' && !Array.isArray(r) ? poprawny({...BAZA, ...r}) : null; } catch { return null; }
-}
-let kodWpisany = false;   // pole trzyma wklejony kod, dopóki klient go nie wczyta albo nie skopiuje bieżącego
-const kodInfo = t => { $('kodInfo').textContent = t; };
-function pokazKod() { if (!kodWpisany && document.activeElement !== $('kod')) $('kod').value = kodKonfiguracji(); }
-$('kod').addEventListener('input', () => { kodWpisany = true; kodInfo('Kliknij „Wczytaj kod”, aby zobaczyć wklejoną konfigurację.'); });
-$('kod').addEventListener('blur', () => { if (!kodWpisany) pokazKod(); });
-$('kodKopiuj').onclick = async () => {   // schowek → awaryjnie execCommand → kod zostaje zaznaczony do ręcznego skopiowania (wynik K07)
-  const e = $('kod'); kodWpisany = false; e.value = kodKonfiguracji(); let ok = false;
-  try { await navigator.clipboard.writeText(e.value); ok = true; } catch {}
-  if (!ok) { e.focus(); e.select(); try { ok = document.execCommand('copy'); } catch {} }   // przy niepowodzeniu kod zostaje zaznaczony
-  kodInfo(ok ? 'Skopiowano. Wklej kod w wiadomości albo zachowaj go na później.' : 'Przeglądarka nie pozwoliła skopiować. Kod jest zaznaczony: naciśnij Ctrl+C (na Macu Cmd+C).');
-};
-$('kodWczytaj').onclick = () => {
-  const s = odczytajKod($('kod').value);
-  if (!s) return kodInfo('To nie jest kod konfiguracji. Poprawny kod zaczyna się od „v2:”.');
-  kodWpisany = false; nowyStan(s); $('kod').value = kodKonfiguracji(); kodInfo('Wczytano konfigurację z kodu. „Cofnij” wraca do poprzedniej.');
-};
-
 // ---------- dyskretny podpis postępu (K08): pojawia się dopiero, gdy wyostrzanie trwa dłużej niż POKAZ_PO, więc krótkie wycinki (terminale) wyglądają na natychmiastowe.
 // Zmiana koloru części: wycinek (K04), a po nim ciche domykanie tła w drugim buforze (K05) liczą się jako jeden postęp, wycinek 0–15%, tło 15–100%
 // (w K05 wycinek trwał ok. 1/7 czasu domknięcia). Nie łapie kliknięć (pointer-events: none) i łagodnie gaśnie po skończeniu.
@@ -350,8 +299,8 @@ function zapamietajWidok() {
 function blad(e) { console.error(e); $('start').hidden = false; $('start').style.display = ''; $('start').style.opacity = 1; $('startTekst').textContent = 'Nie udało się uruchomić grafiki 3D. Otwórz stronę w aktualnej przeglądarce (Chrome, Safari, Edge lub Firefox) z włączoną akceleracją sprzętową.'; $('pasek').parentNode.hidden = $('startProc').hidden = $('startDopisek').hidden = true; $('start').style.pointerEvents = ''; }
 
 async function start(zap) {
-  if (zap?.stan) { stan = poprawny(zap.stan); hist = zap.hist ?? []; tryb = zap.tryb === 'konstruktor' ? 'konstruktor' : 'klient'; odlozone = zap.odlozone ?? null; zapisane = zap.zapisane ?? zapisane; ab = zap.ab ?? null; }
-  else { stan = wczytajZapis(); const z = odczytajKod(PARAM('cfg')); if (z) stan = z; }   // #cfg=v2:… (dodatek na własną domenę, K07)
+  if (zap?.stan) { stan = poprawny(zap.stan); hist = zap.hist ?? []; tryb = zap.tryb === 'konstruktor' ? 'konstruktor' : 'klient'; odlozone = zap.odlozone ?? null; zapisane = zap.zapisane ?? zapisane; }
+  else { stan = wczytajZapis(); }
   pokaz(); if (!zap?.stan && PARAM('konstruktor') === '1') ustawTryb('konstruktor');   // ?konstruktor=1 tylko jako dodatek (K07): w ramce artefaktu może nie dotrzeć
   try {
     const s = new Silnik(c); c.addEventListener('webglcontextlost', e => { e.preventDefault(); blad('utracony kontekst'); });
