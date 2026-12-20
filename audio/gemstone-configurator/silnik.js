@@ -463,6 +463,7 @@ export class Silnik {
     if (ad && y0 === 0) this.ocen(z, start, B, [0, 0, z.w, z.h]);
     z.acc.scissorTest = true; z.acc.scissor.set(0, y0, z.w, y1 - y0); z.acc.viewport.set(0, 0, z.w, z.h);
     this.rysT(z, ad); if (ad) this.dolicz(z, start, spp, [0, y0, z.w, y1 - y0]);
+    this.bezPasa(z); this.r.setScissorTest(false);
     this.r.readRenderTargetPixels(z.acc, 0, y0, 1, 1, this.bufor);
     const k = (performance.now() - t) / (z.w * (y1 - y0) * spp) * 1e6; this.koszt = this.koszt ? this.koszt * .7 + k * .3 : k;
   }
@@ -473,16 +474,22 @@ export class Silnik {
     W.t0.value = a; W.t1.value = b; W.t2.value = T[2]; W.t3.value = T[3]; W.r0.value = T[0]; W.r1.value = T[1]; W.uPas.value = Math.max(0, 1 - n / 64); W.uIsk.value = n < 256; this.rys(this.mW, z.ldr);
   }
   // czyści acc razem z szablonem, a przy uAdaptive także stat (kolor i szablon); z.adapt: czy to zdjęcie liczy się adaptacyjnie (stałe do następnego czyszczenia)
+  // Uwaga (WebGL2/Safari): bez scissorTest=false PRZED setRenderTarget oraz przywróconego stencilMask(0xff) gl.clear() nie czyści całego bufora ani szablonu!
   czysc(z) {
-    this.r.setRenderTarget(z.acc); z.acc.scissorTest = false; this.r.setClearColor(0, 0); this.r.clear();
-    z.adapt = this.uAdaptive === 1 && !!z.stat; z.tylkoStat = false; if (z.stat) { z.stat.scissorTest = false; this.r.setRenderTarget(z.stat); this.r.clear(); }
+    const gl = this.gl, st = this.r.state.buffers.stencil;
+    this.bezPasa(z); this.r.setScissorTest(false);
+    st.setTest(false); st.setMask(0xff); st.setClear(0);
+    this.r.setClearColor(0, 0);
+    this.r.setRenderTarget(z.acc); gl.disable(gl.SCISSOR_TEST); this.r.clear(true, true, true);
+    z.adapt = this.uAdaptive === 1 && !!z.stat; z.tylkoStat = false;
+    if (z.stat) { this.r.setRenderTarget(z.stat); gl.disable(gl.SCISSOR_TEST); this.r.clear(true, true, true); }
   }
   // ---------- próbkowanie adaptacyjne (K06)
   adaptuje(z) { return !!z.adapt && !!z.stat; }
   pas(rt, [x, y, w, h], z) { rt.scissorTest = true; rt.scissor.set(x, y, w, h); rt.viewport.set(0, 0, z.w, z.h); }
   bezPasa(z) { for (const k of ['acc', 'stat', 'jas']) if (z[k]) { z[k].scissorTest = false; z[k].scissor.set(0, 0, z.w, z.h); } }
   // mT z testem szablonu stencilFunc(EQUAL, 0): zbiegłe piksele (1) pomija sprzęt; bez uAdaptive zwykłe rysowanie
-  rysT(z, ad) { const T = this.mT; if (ad) Object.assign(T, this.pomin0); try { this.rys(T, z.acc); } finally { T.stencilWrite = false; } }
+  rysT(z, ad) { const T = this.mT; if (ad) Object.assign(T, this.pomin0); try { this.rys(T, z.acc); } finally { T.stencilWrite = false; this.r.state.buffers.stencil.setMask(0xff); } }
   // przed przebiegiem [start, …]: jas = jasność średniej, a od N_MIN próbek ocena zbieżności i oznaczenie zbiegłych pikseli w szablonie acc i stat
   // (z.tylkoStat: domknięcie K05, tylko kopia jasności dla statystyk, szablon zostaje zerowy, więc mT liczy wszystkie piksele)
   ocen(z, start, B, r) {
@@ -495,6 +502,7 @@ export class Silnik {
   dolicz(z, start, spp, r) { const S = this.mAs.uniforms; S.tAcc.value = z.acc.textures[3]; S.tPrev.value = z.jas.texture; S.uN.value = start; S.uW.value = spp; this.pas(z.stat, r, z); this.rys(this.mAs, z.stat); }
   // wycinek liczy prostokąty od pierwszego przebiegu: w nich stat i szablon od zera (acc nadpisze pierwszy przebieg z wagą 1)
   czyscAdapt(z, r) {
+    const st = this.r.state.buffers.stencil; st.setTest(false); st.setMask(0xff); st.setClear(0);
     this.r.setClearColor(0, 0); this.pas(z.stat, r, z); this.r.setRenderTarget(z.stat); this.r.clear(true, false, true);
     this.pas(z.acc, r, z); this.r.setRenderTarget(z.acc); this.r.clear(false, false, true);
   }
