@@ -27,12 +27,15 @@ export async function zrobPdf(silnik, s, tabela, uwagi, ujecia, postep, klient =
   // ---------- strona 1: ujęcia
   T('Kolumna Gemstone Destinatio', 14, 21, 21, 'bold'); T(dzis, 196, 21, 9, 'normal', {align: 'right'}, 110);
   if (!klient) T(`Wysokość ${s.wysokosc} (z nóżkami ${s.wysokosc + s.wysNozek}), szerokość ${s.szerokosc}, głębokość ${s.glebokosc} mm`, 14, 28, 10, 'normal', {}, 90);
-  const duze = await silnik.ujecie({...silnik.widok, cel: silnik.widok.cel.clone()}, 2150, klient ? 1713 : 2150, 160, {mime: 'image/png', postep: p => postep(p * .45)}); postep(.45);
-  const yd = klient ? 28 : 34, wd = klient ? 145 : 182, ym = yd + wd + 4;   // klient dostaje jedną stronę: ujęcia i wybrane materiały, bez wymiarów (300 DPI, bezstratny PNG)
+  const mob = !!silnik.jestAndroid;
+  const wDuze = mob ? 1440 : 2150, hDuze = mob ? (klient ? 1147 : 1440) : (klient ? 1713 : 2150), sppDuze = mob ? 128 : 160;
+  const wMini = mob ? 480 : 600, hMini = mob ? 600 : 750, sppMini = mob ? 72 : 96;
+  const duze = await silnik.ujecie({...silnik.widok, cel: silnik.widok.cel.clone()}, wDuze, hDuze, sppDuze, {mime: 'image/png', postep: p => postep(p * .45)}); postep(.45);
+  const yd = klient ? 28 : 34, wd = klient ? 145 : 182, ym = yd + wd + 4;   // klient dostaje jedną stronę: ujęcia i wybrane materiały, bez wymiarów (bezstratny PNG; na Androidzie 1440 px dla bezpieczeństwa VRAM)
   d.addImage(duze, 'PNG', 14, yd, 182, wd, undefined, 'FAST');
   for (let i = 0; i < ujecia.length; i++) {
     const [n, w] = ujecia[i], x = 14 + i * 46.17, baza = .45 + .13 * i;
-    const o = await silnik.ujecie(w, 600, 750, 96, {mime: 'image/png', postep: p => postep(baza + .13 * p)}); postep(baza + .13);
+    const o = await silnik.ujecie(w, wMini, hMini, sppMini, {mime: 'image/png', postep: p => postep(baza + .13 * p)}); postep(baza + .13);
     d.addImage(o, 'PNG', x, ym, 43.5, 54.4, undefined, 'FAST'); T(n, x, ym + 59.5, 8.5, 'normal', {}, 90);
   }
   if (klient) {

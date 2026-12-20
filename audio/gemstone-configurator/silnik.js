@@ -179,6 +179,17 @@ export class Silnik {
     this.typBuforaBlad = wymusPolowke ? 'wymuszony tryb 16-bit (?polowka=1)' : !pelna ? 'brak EXT_color_buffer_float + EXT_float_blend → używam HalfFloatType (16-bit)' : null;
     this.bufor = this.typ === THREE.FloatType ? new Float32Array(4) : new Uint16Array(4);
     this.shaderBlad = null;
+    // Zapamiętujemy parametry GPU od razu, zanim ewentualny webglcontextlost uniemożliwi ich odczyt.
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    this.kartaStala = {
+      karta: dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER),
+      producent: dbg ? gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR),
+      webgl: gl.getParameter(gl.VERSION), isWebGL2: !!r.capabilities.isWebGL2,
+      extFloat: !!extFloat, extFloatBlend: !!extBlend, extHalf: !!extHalf,
+      maxTex: gl.getParameter(gl.MAX_TEXTURE_SIZE), maxJedn,
+      maxDrawBuffers: maxDraw, maxColorAttachments: maxAttach,
+      maxFragUniforms: gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS), maxVertUniforms: gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS),
+    };
     this.kam = new THREE.PerspectiveCamera(32, 1, 10, 1e4); this.kam.up.set(0, 0, 1);
     this.scena = new THREE.Scene(); this.orto = new THREE.Camera();
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
@@ -246,17 +257,17 @@ export class Silnik {
     this.hdriWl = q.has('hdri') ? q.get('hdri') === '1' : HDRI === 1; this.hdriBlad = null;
     if (this.hdriWl) this.hdri(1).catch(e => { this.hdriBlad = String(e); console.error(e); });
   }
-  // karta urządzenia do ?diag=1 i ekranu błędu (czytana dopiero na żądanie, żeby nie dotykać rozszerzeń bez potrzeby)
+  // karta urządzenia do ?diag=1 i ekranu błędu (po webglcontextlost wraca do wartości zapamiętanych przy starcie)
   kartaUrzadzenia() {
-    const gl = this.gl, d = gl.getExtension('WEBGL_debug_renderer_info'), lost = gl.isContextLost();
-    const safe = fn => { if (lost) return 'utracony kontekst'; try { return fn(); } catch (e) { return `błąd: ${e?.message ?? e}`; } };
-    return {karta: safe(() => d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)), producent: safe(() => d ? gl.getParameter(d.UNMASKED_VENDOR_WEBGL) : gl.getParameter(gl.VENDOR)), webgl: safe(() => gl.getParameter(gl.VERSION)),
-      isWebGL2: !!this.r.capabilities.isWebGL2, contextLost: lost, glErr: safe(() => gl.getError()),
-      extFloat: safe(() => !!gl.getExtension('EXT_color_buffer_float')), extFloatBlend: safe(() => !!gl.getExtension('EXT_float_blend')), extHalf: safe(() => !!gl.getExtension('EXT_color_buffer_half_float')),
+    const gl = this.gl, lost = gl.isContextLost(), ks = this.kartaStala ?? {};
+    const safe = (fn, fb) => { if (lost) return fb ?? 'utracony kontekst'; try { return fn(); } catch (e) { return fb ?? `błąd: ${e?.message ?? e}`; } };
+    return {karta: ks.karta ?? safe(() => gl.getParameter(gl.RENDERER)), producent: ks.producent ?? safe(() => gl.getParameter(gl.VENDOR)), webgl: ks.webgl ?? safe(() => gl.getParameter(gl.VERSION)),
+      isWebGL2: ks.isWebGL2 ?? !!this.r.capabilities.isWebGL2, contextLost: lost, glErr: safe(() => gl.getError(), 'utracony kontekst'),
+      extFloat: ks.extFloat ?? safe(() => !!gl.getExtension('EXT_color_buffer_float')), extFloatBlend: ks.extFloatBlend ?? safe(() => !!gl.getExtension('EXT_float_blend')), extHalf: ks.extHalf ?? safe(() => !!gl.getExtension('EXT_color_buffer_half_float')),
       typBufora: this.typ === THREE.FloatType ? 'FloatType' : 'HalfFloatType', typBuforaBlad: this.typBuforaBlad, adaptacja: this.uAdaptive, hdri: this.mT.uniforms.uHdri.value, hdriBlad: this.hdriBlad, shaderBlad: this.shaderBlad,
-      maxTex: safe(() => gl.getParameter(gl.MAX_TEXTURE_SIZE)), maxJedn: safe(() => gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS)),
-      maxDrawBuffers: safe(() => gl.getParameter(gl.MAX_DRAW_BUFFERS)), maxColorAttachments: safe(() => gl.getParameter(gl.MAX_COLOR_ATTACHMENTS)),
-      maxFragUniforms: safe(() => gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS)), maxVertUniforms: safe(() => gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS))};
+      maxTex: ks.maxTex ?? safe(() => gl.getParameter(gl.MAX_TEXTURE_SIZE)), maxJedn: ks.maxJedn ?? safe(() => gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS)),
+      maxDrawBuffers: ks.maxDrawBuffers ?? safe(() => gl.getParameter(gl.MAX_DRAW_BUFFERS)), maxColorAttachments: ks.maxColorAttachments ?? safe(() => gl.getParameter(gl.MAX_COLOR_ATTACHMENTS)),
+      maxFragUniforms: ks.maxFragUniforms ?? safe(() => gl.getParameter(gl.MAX_FRAGMENT_UNIFORM_VECTORS)), maxVertUniforms: ks.maxVertUniforms ?? safe(() => gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS))};
   }
   // przy uAdaptive acc dostaje bufor szablonu (three.js zakłada go tylko razem z głębią: DEPTH24_STENCIL8), a zestaw 5. bufor stat (RGBA32F, też z szablonem — RG32F+blend gubi kontekst w Safari/WebKit)
   // i jednokanałowy jas (R32F: jasność średniej sprzed przebiegu); bez uAdaptive nic z tego nie powstaje
@@ -271,7 +282,13 @@ export class Silnik {
     const f = (count, type = THREE.HalfFloatType, filtr = THREE.NearestFilter) => new THREE.WebGLRenderTarget(4, 4, {count, type, depthBuffer: false, generateMipmaps: false, minFilter: filtr, magFilter: filtr});
     return {g: f(3), acc: f(4, this.typ), h: [f(4, this.typ), f(4, this.typ)], a: f(2), b: f(2), c: f(1), t: [f(1, THREE.HalfFloatType, THREE.LinearFilter), f(1, THREE.HalfFloatType, THREE.LinearFilter)], ost: -99, prev: null};
   }
-  ustawRozmiar(z, w, h) { if (z.w !== w || z.h !== h) { z.w = w; z.h = h; for (const k of ['acc', 'a', 'b', 'ldr', 'stat', 'jas']) z[k]?.setSize(w, h); } }
+  ustawRozmiar(z, w, h, bezAdapt = false) {
+    if (z.w !== w || z.h !== h || (bezAdapt ? z.adaptRoz : z.adaptRoz === false)) {
+      z.w = w; z.h = h; z.adaptRoz = !bezAdapt;
+      for (const k of ['acc', 'a', 'b', 'ldr']) z[k]?.setSize(w, h);
+      for (const k of ['stat', 'jas']) z[k]?.setSize(bezAdapt ? 4 : w, bezAdapt ? 4 : h);
+    }
+  }
   // Pliki pobiera już skrypt ekranu startowego (window.start.pliki), a programy karty graficznej przygotowują się równocześnie z pobieraniem.
   async wczytaj(czekajNaProsty) {
     const L = {tFront: 'front', tKraw: 'krawedz', tPodst: 'podstawa', tBokP: 'bokpodst', tCzolo: 'czolo', tBok: 'bok', tGora: 'gora', tTyl: 'tyl', tLen: 'len', tPos: 'posadzka'}, U = this.mT.uniforms;
@@ -701,31 +718,38 @@ export class Silnik {
   }
   zapisz(co) { this.dziennik.push(co); if (this.dziennik.length > 10) this.dziennik.shift(); }   // ostatnie zmiany poziomu, widoczne w ?diag=1
   zdjecie() { this.naEkran(); return new Promise(r => this.r.domElement.toBlob(r, 'image/png')); }
-  // Wewnętrzny render wysokiej jakości do pliku (PDF / JPG) w drugim buforze, bez próbkowania adaptacyjnego i bez uśpień na każdy pasek.
+  // Wewnętrzny render wysokiej jakości do pliku (PDF / JPG) w drugim buforze, bez próbkowania adaptacyjnego (nie powiększa stat/jas).
   async renderDoPliku(widok, w, h, n, postep = null) {
+    if (this.gl.isContextLost()) throw new Error('Utracono kontekst WebGL przed rozpoczęciem eksportu.');
     const maxS = this.r.capabilities.maxTextureSize || 4096;
     const sk = Math.min(1, maxS / Math.max(w, h)); w = Math.max(2, Math.round(w * sk)); h = Math.max(2, Math.round(h * sk));
-    const z = this.zestawy.foto, bylo = [this.stoi, this.klucz];
+    const z = this.zestawy.foto, bylo = [this.stoi, this.klucz], android = this.jestAndroid;
     this.stoi = true; this.zwolnijZnaczniki(); this.domk = null;
     try {
-      this.ustawRozmiar(z, w, h); this.kamera(w, h, widok, 0, 0, 0, 0);
+      this.ustawRozmiar(z, w, h, true);   // bez stat/jas (~100 MB mniej VRAM przy eksporcie!)
+      if (this.gl.getError() === this.gl.OUT_OF_MEMORY) throw new Error(`Brak pamięci GPU (OUT_OF_MEMORY) dla obrazu ${w} × ${h} px.`);
+      this.kamera(w, h, widok, 0, 0, 0, 0);
       this.czysc(z); z.adapt = false;   // czyste, równomierne śledzenie ścieżek bez artefaktów adaptacji
-      const krokBaz = this.mT.uniforms.uTlo.value === 2 ? 4 : 8;
+      const krokBaz = this.mT.uniforms.uTlo.value === 2 ? (android ? 2 : 4) : (android ? 4 : 8);
+      const budzet = android ? 8e6 : 28e6, minPas = android ? 8 : 16, pauzaMs = android ? 16 : 25;
       let tTick = performance.now();
       for (let i = 0; i < n;) {
         const krok = Math.min(krokBaz, n - i), waga = krok / (i + krok);
         for (let y = 0; y < h;) {
-          const y1 = Math.min(h, y + Math.max(16, Math.ceil(28e6 / (this.koszt || 90) / Math.max(1, krok) / w)));
+          if (this.gl.isContextLost()) throw new Error('Utracono kontekst WebGL podczas generowania obrazu.');
+          const y1 = Math.min(h, y + Math.max(minPas, Math.ceil(budzet / (this.koszt || 90) / Math.max(1, krok) / w)));
           this.probki(z, i, krok, waga, y, y1, i); y = y1;
-          if (performance.now() - tTick > 25) { await new Promise(r => setTimeout(r)); tTick = performance.now(); }
+          if (performance.now() - tTick > pauzaMs) { await new Promise(r => setTimeout(r)); tTick = performance.now(); }
         }
         i += krok; postep?.(i / n);
       }
+      if (this.gl.isContextLost()) throw new Error('Utracono kontekst WebGL przed odczytem obrazu.');
       this.wywolaj(z, n); const b = new Uint8Array(w * h * 4); this.r.readRenderTargetPixels(z.ldr, 0, 0, w, h, b);
       const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), d = x.createImageData(w, h);
       for (let y = 0; y < h; y++) d.data.set(b.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
       x.putImageData(d, 0, 0); return c;
     } finally {
+      if (!this.gl.isContextLost()) this.ustawRozmiar(z, 4, 4, true);   // zwalniamy duży bufor foto natychmiast po eksporcie
       this.stoi = bylo[0]; this.klucz = bylo[1]; this.kamera(this.W, this.H); this.ruszono();
     }
   }

@@ -487,11 +487,12 @@ const tabela = () => { const l = k => DEF[k][5](stan[k]); return [['Skrzynia i p
 const kolor = (L, k) => L.some(x => x[0] === k) ? nazwa(L, k) : `własny ${k}`;
 const tabelaKlienta = () => tabela().slice(0, 10).map(([a, b]) => [a, a === 'Skrzynia i podstawa' && stan.skrzynia === 'lakier' ? 'lakier ' + kolor(LAKIERY, stan.lakierS) : a === 'Kolor maskownicy' ? kolor(MASKI, stan.tkanina) : a === 'Wzór lub kolor frontu' && stan.front === 'lakier' ? kolor(LAKIERY, stan.lakier) : b]);
 async function pdf() {
-  const s = silnik, bylo = [s.maskPoz, s.maskAlfa, s.maskJest], info = p => { $('pobInfo').textContent = p < 1 ? `Przygotowuję PDF: ${Math.round(p * 100)}%` : 'PDF jest gotowy do zapisania.'; }; info(0);
+  const s = silnik, bylo = [s.maskPoz, s.maskAlfa, s.maskJest], etapByl = etapStart, info = p => { $('pobInfo').textContent = p < 1 ? `Przygotowuję PDF: ${Math.round(p * 100)}%` : 'PDF jest gotowy do zapisania.'; }; info(0);
+  etapStart = 'generowanie PDF';
   try { const {zrobPdf} = await import('./pdf.js'); const u = i => doWidoku(kadr(i));
     if (tryb === 'klient') return await zrobPdf(s, stan, tabelaKlienta(), [], [['Front', u(1)], ['Bok', u(2)], ['Tył', u(3)], ['Zbliżenie', u(5)]], info, true);
     return await zrobPdf(s, stan, tabela(), uwagi(), [['Front', doWidoku(kadr(1))], ['Bok', doWidoku(kadr(2))], ['Tył', doWidoku(kadr(3))], ['Spód z bas-refleksem', doWidoku(kadr(4))]], info); }
-  finally { [s.maskPoz, s.maskAlfa, s.maskJest] = bylo; s.stoi = false; s.maskownica(); s.ruszono(); }
+  finally { etapStart = etapByl; [s.maskPoz, s.maskAlfa, s.maskJest] = bylo; s.stoi = false; s.maskownica(); s.ruszono(); }
 }
 window.zrobPdf = pdf;
 // Bezpośrednie pobieranie prawdziwego pliku PDF i obrazu JPG w przeglądarce z opisową nazwą wariantu.
@@ -510,10 +511,11 @@ function pobierzBlob(blob, nazwa) {
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 async function obrazJpg() {
-  const s = silnik, bylo = [s.maskPoz, s.maskAlfa, s.maskJest];
+  const s = silnik, bylo = [s.maskPoz, s.maskAlfa, s.maskJest], etapByl = etapStart;
   const info = p => napis(p < 1 ? `Przygotowuję obraz: ${Math.round(p * 100)}%` : 'Obraz JPG jest gotowy.'); info(0);
+  etapStart = 'generowanie obrazu JPG';
   try { return await s.zdjecieJpg(1920, 1080, 256, .95, info); }
-  finally { [s.maskPoz, s.maskAlfa, s.maskJest] = bylo; s.stoi = false; s.maskownica(); s.ruszono(); }
+  finally { etapStart = etapByl; [s.maskPoz, s.maskAlfa, s.maskJest] = bylo; s.stoi = false; s.maskownica(); s.ruszono(); }
 }
 const pobieranie = (id, roz, zrob) => { $(id).onclick = async () => { $('pdf').disabled = $('png').disabled = true; try { const blob = await zrob(), nazwa = nazwaPliku(roz); pobierzBlob(blob, nazwa); napis(roz === 'pdf' ? `Pobrano PDF: ${nazwa}` : `Pobrano JPG: ${nazwa}`); } catch (e) { console.error(e); napis('Nie udało się przygotować pliku. Spróbuj jeszcze raz.'); } finally { $('pdf').disabled = $('png').disabled = false; } }; };
 pobieranie('pdf', 'pdf', pdf); pobieranie('png', 'jpg', obrazJpg);
