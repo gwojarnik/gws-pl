@@ -177,7 +177,14 @@ export class Silnik {
     const pomin0 = {stencilWrite: true, stencilFunc: THREE.EqualStencilFunc, stencilRef: 0, stencilFuncMask: 0xff, stencilWriteMask: 0, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.KeepStencilOp};
     this.mAs = M(adaptStat, {tAcc: null, tPrev: null, uN: 0, uW: 1}, {blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation, transparent: true, ...pomin0});
     this.pomin0 = pomin0; this.ostatniaAdapt = null;
-    this.zestawy = {still: this.zestaw(), foto: this.zestaw()}; this.w1 = this.warstwa(); this.w2 = this.warstwa(); this.nr = 0; this.poziom = 3; this.arkusze = {}; this.maskPoz = 0; this.maskJest = true; this.maskAlfa = 1; this.kamienie = {};
+    this.zestawy = {still: this.zestaw(), foto: this.zestaw()};
+    if (this.uAdaptive === 1) {
+      const z = this.zestawy.still; let ok = true;
+      for (const k of ['acc', 'stat', 'jas']) { r.setRenderTarget(z[k]); if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) { ok = false; this.adaptBlad = `niepełny bufor ${k} (0x${gl.checkFramebufferStatus(gl.FRAMEBUFFER).toString(16)})`; break; } }
+      r.setRenderTarget(null);
+      if (!ok) { this.uAdaptive = 0; this.zestawy = {still: this.zestaw(), foto: this.zestaw()}; }
+    }
+    this.w1 = this.warstwa(); this.w2 = this.warstwa(); this.nr = 0; this.poziom = 3; this.arkusze = {}; this.maskPoz = 0; this.maskJest = true; this.maskAlfa = 1; this.kamienie = {};
     this.koszt = 40;                    // ms na milion próbek, mierzone na bieżąco
     this.zas = 0; this.le = this.pr = this.go = 0; this.widok = {obrot: 0, wys: KADR.wys, odl: KADR.odl, cel: V(...KADR.cel)};
     this.n = 0; this.maks = 320; this.tryb = 'ruch'; this.mix = 0;
@@ -224,7 +231,15 @@ export class Silnik {
     this.prosty = jeden('tProsty', 'prosty').then(() => { if (this.s) { this.klucz = null; this.zestawy.still.grupy = null; this.ustaw(this.chce); } });   // nowa tekstura: zdjęcie liczy się całe   // słoje proste są potrzebne tylko w części fornirów i wnętrz, więc zwykle dochodzą później
     this.prosty.catch(() => {}); await Promise.all([programy, ...Object.entries(L).map(x => jeden(...x)), czekajNaProsty && this.prosty]);
   }
-  program(m) { const siatka = new THREE.Mesh(this.plat.geometry, m), sc = new THREE.Scene(); siatka.frustumCulled = false; sc.add(siatka); return this.r.compileAsync(sc, this.orto); }
+  program(m) {
+    const siatka = new THREE.Mesh(this.plat.geometry, m), sc = new THREE.Scene(); siatka.frustumCulled = false; sc.add(siatka);
+    // W Safari compileAsync bez scheduler.yield() potrafi czekać na rAF dla każdego etapu albo zawisnąć; małe shadery kompilujemy wprost, duże z bezpiecznym fallbackiem 2,5 s.
+    if ((m.fragmentShader?.length ?? 0) < 8000) { this.r.compile(sc, this.orto); return Promise.resolve(); }
+    return Promise.race([
+      this.r.compileAsync(sc, this.orto),
+      new Promise(ok => setTimeout(() => { console.warn('compileAsync timeout >2.5s — przechodzę na compile()'); try { this.r.compile(sc, this.orto); } catch (e) { console.error(e); } ok(); }, 2500))
+    ]);
+  }
   // pokój odsłuchowy wczytuje się dopiero po wybraniu: własne tekstury i własny program
   async wnetrze() {
     return this.wWnetrze ??= (async () => {

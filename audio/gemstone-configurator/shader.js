@@ -158,12 +158,15 @@ const vec2 GP=vec2(-775.,235.);          // oś talerza gramofonu
 bool gP=false;float gPix=.0006;            // pierwsze trafienie z aparatu: tylko wtedy liczymy wypukłość włosa dywanu
 bool hKap(vec3 ro,vec3 rd,vec3 pa,vec3 pb,float r,float tm,out float t,out vec3 n){
   vec3 ba=pb-pa;float ll=length(ba);if(ll<1e-4)return hKula(ro,rd,pa,r,tm,t,n);
-  vec3 u=ba/ll,mid=.5*(pa+pb);float ts=max(0.,dot(mid-ro,rd));vec3 ro2=ro+rd*ts,oa=ro2-pa;
-  float ud=dot(u,rd),uo=dot(u,oa);vec3 v=rd-u*ud,w=oa-u*uo;float A=dot(v,v),t0=1e9;bool hit=false;
-  if(A>1e-7){float tc=-dot(w,v)/A;vec3 wp=w+v*tc;float D=r*r-dot(wp,wp);
+  vec3 u=ba/ll;float ts=max(0.,dot(.5*(pa+pb)-ro,rd));vec3 ro2=ro+rd*ts,oa=ro2-pa;
+  float ud=dot(u,rd),uo=dot(u,oa);vec3 v=rd-u*ud,w=oa-u*uo;float A=dot(v,v),t0=1e9,r2=r*r;bool hit=false;
+  if(A>1e-7){float tc=-dot(w,v)/A;vec3 wp=w+v*tc;float D=r2-dot(wp,wp);
     if(D>=0.){float s=tc-sqrt(D/A),y=uo+s*ud;if(y>=0.&&y<=ll&&ts+s>0.){t0=s;hit=true;}}}
-  if(!hit){for(int k=0;k<2;k++){vec3 e=k==0?pa:pb;float st;vec3 sn;
-    if(hKula(ro,rd,e,r,min(tm,ts+t0),st,sn)){t0=st-ts;hit=true;}}}
+  if(!hit){
+    float ba2=dot(oa,rd);vec3 qa=oa-ba2*rd;float da=r2-dot(qa,qa);
+    if(da>=0.){float sa=-ba2-sqrt(da);if(ts+sa>0.&&sa<t0){t0=sa;hit=true;}}
+    vec3 ob=ro2-pb;float bb2=dot(ob,rd);vec3 qb=ob-bb2*rd;float db=r2-dot(qb,qb);
+    if(db>=0.){float sb=-bb2-sqrt(db);if(ts+sb>0.&&sb<t0){t0=sb;hit=true;}}}
   t=ts+t0;if(!hit||t<=0.||t>=tm)return false;
   vec3 p=oa+rd*t0;n=(p-u*clamp(dot(p,u),0.,ll))/r;return true;}
 #ifdef ODSLUCH
@@ -238,7 +241,7 @@ bool gramofon(vec3 o,vec3 d,vec3 iv,bool cien,inout Hit h){float t,a,b;vec3 n;bo
     if(hCyl(o,d,PV.xy,12.5,634.,664.,h.t,t,n))G(CHROM)
     if(hPud(o,d,PV,vec3(11.,15.,10.5),atan(RP.y,RP.x),h.t,t,n))G(CZARNY)
     if(hWal(o,d,ram(0.,-19.,0.),ram(0.,19.,0.),6.5,h.t,t,n))G(CHROM)
-    for(int k=0;k<14;k++){float u=k==0?0.:60.+12.*float(k-1),w=k==0?60.:u+12.;   // rurka wygięta w łagodne S (14 odcinków)
+    for(int k=0;k<10;k++){float u=k==0?0.:60.+17.*float(k-1),w=k==0?60.:u+17.;   // rurka wygięta w łagodne S (10 odcinków)
       if(hKap(o,d,ram(u,-15.*smoothstep(62.,150.,u)+11.*smoothstep(158.,216.,u),-.027*u),ram(min(w,212.),-15.*smoothstep(62.,150.,w)+11.*smoothstep(158.,216.,w),-.027*w),4.2,h.t,t,n))G(CHROM)}
     if(hWal(o,d,ram(207.,-4.65,-5.59),ram(219.,-4.0,-5.91),6.6,h.t,t,n))G(CHROM)
     if(hPud(o,d,ram(238.,2.,-7.2),vec3(9.5,21.,1.5),atan(RP.y,RP.x)+.26,h.t,t,n))G(CZARNY)
