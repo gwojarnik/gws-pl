@@ -356,7 +356,7 @@ export class Silnik {
     const nz = NOZKI[s.nozki] ?? 0, nh = nz ? s.wysNozek : 3; u.uNo.value = nz; u.uNh.value = nh; u.uNcz.value = s.nozkiKolor === 'czarne'; u.uZw.value = s.zwrotnica === 'podstawa' ? 1 : 0; u.uPcb.value = {mleczna: 0, czarna: 1, zielona: 2}[s.plytkaZw] ?? 0; u.uTf.value = {len: 0, plecionka: 1, jodelka: 2, koszyk: 3, melanz: 4}[s.fakturaMaski] ?? 0; styk.z = -nh - (PLAN[s.tlo].wn && nz ? 3 : 0);   // podłoga obniża się o wysokość nóżek
     const f = s.fornir, p = PLAN[s.tlo], wnA = p.wn && this.programy[1] ? 1 : 0, zwA = s.zwrotnica === 'podstawa' ? 1 : 0;
     [this.mT, this.mG] = this.programy[wnA + zwA * 2] ?? this.programy[wnA]; moc = p.tlo === 2 ? .25 : 1;
-    if (this.mT !== this.mTbyl || s.tlo !== this.tloByl) { this.mTbyl = this.mT; this.tloByl = s.tlo; this.pomin = Math.max(this.pomin, 5); }   // inne wnętrze lub świeży program: pierwsze klatki nie mówią nic o szybkości
+    if (this.mT !== this.mTbyl || s.tlo !== this.tloByl) { this.mTbyl = this.mT; this.tloByl = s.tlo; this.pomin = Math.max(this.pomin, 5); if (zwA) this.koszt = Math.max(this.koszt || 40, 120); }   // wyższy koszt startowy dla zwrotnicy chroni przed watchdogiem GPU w pierwszym przebiegu
     const b = f.wzorzec ? vS : wS; u.uJ.value = b(f.jasny); u.uS.value = b(f.sredni); u.uC.value = b(f.ciemny);
     u.uKon.value = f.kontrast; u.uPor.value = f.pory ?? 1; u.uSmu.value = f.smugi ?? 1; u.uCut.value = f.ark ? 2 : f.prosty ? 1 : 0;
     { const g = s.fornirF, c = g.wzorzec ? vS : wS; u.uJ2.value = c(g.jasny); u.uS2.value = c(g.sredni); u.uC2.value = c(g.ciemny); u.uK2.value = V(g.kontrast, g.pory ?? 1, g.smugi ?? 1); u.uCut2.value = g.ark ? 2 : g.prosty ? 1 : 0; }
