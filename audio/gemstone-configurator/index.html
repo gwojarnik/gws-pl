@@ -113,6 +113,7 @@ h2{font-size:13px;font-weight:600;margin:0 0 7px;display:flex;justify-content:sp
 .seg button{border:0;background:none;min-height:30px;border-radius:6px;padding:2px 6px;line-height:1.15}
 .seg button[aria-pressed=true]{background:var(--bg);font-weight:600;box-shadow:0 0 0 1px var(--line)}
 .seg.dwa{grid-auto-flow:row;grid-template-columns:1fr 1fr}
+.seg.fakt{grid-auto-flow:row;grid-template-columns:repeat(3,1fr)}
 .przy{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.przy button,#zdejmij{border:1px solid var(--line);background:none;border-radius:8px;min-height:34px;padding:4px 8px;line-height:1.15}.przy button:hover,#zdejmij:hover{border-color:var(--acc)}
 #zdejmij{width:100%;margin-bottom:7px;font-weight:600}
 h3{font-size:12px;font-weight:400;color:var(--mut);margin:8px 0 4px}h2+div>h3:first-child,.prob+#kamienie>h3:first-child{margin-top:0}
@@ -161,7 +162,8 @@ header div:last-child{display:flex;gap:5px;flex:none}
 <section data-s="swiatlo"><h2>Światło <span>przeciągnij punkt na tarczy</span></h2><div id="swiatlo"><svg id="tarcza" viewBox="-50 -50 100 100" tabindex="0" role="application" aria-label="Położenie światła z góry. Strzałki zmieniają kierunek i odległość."></svg><div id="sSwiatlo"></div></div></section>
 <section data-s="maskownica"><h2>Maskownica <span id="nMask"></span></h2><button id="zdejmij"></button>
     <div class="seg" role="group" aria-label="Wielkość maskownicy"><button id="maS">Na skrzynię</button><button id="maF">Na cały front</button></div>
-    <div id="maski" class="prob okr"></div></section>
+    <h3>Faktura</h3><div class="seg fakt" role="group" aria-label="Faktura maskownicy"><button id="tfL">Len</button><button id="tfP">Plecionka</button><button id="tfJ">Jodełka</button><button id="tfK">Koszyk</button><button id="tfM">Melanż</button></div>
+    <h3>Kolor</h3><div id="maski" class="prob okr"></div></section>
 <section data-s="fornir"><h2>Skrzynia <span id="nFornir"></span></h2>
     <div class="seg" role="group" aria-label="Wykończenie skrzyni i podstawy"><button id="skF">Fornir</button><button id="skL">Lakier</button></div>
     <div id="lakieryS" class="prob okr"></div><div id="forniry"></div></section>
@@ -171,6 +173,9 @@ header div:last-child{display:flex;gap:5px;flex:none}
 <section data-s="polysk"><h2>Połysk</h2><div id="sPolysk"></div></section>
 <section data-s="wymiary" class="kon"><h2>Wymiary <span id="nLitry"></span></h2><div id="sWymiary"></div><label class="chk"><input id="razem" type="checkbox">Front i podstawa równej grubości</label></section>
 <section data-s="glosniki" class="kon"><h2>Głośniki <span>od górnej krawędzi frontu</span></h2><div id="sGlosniki"></div></section>
+<section data-s="zwrotnica"><h2>Zwrotnica <span id="nZw"></span></h2>
+    <div class="seg" role="group" aria-label="Zwrotnica"><button id="zwU">Ukryta</button><button id="zwP">W podstawie</button></div>
+    <div id="plytkaRow"><h3>Kolor płytki</h3><div class="seg" role="group" aria-label="Kolor płytki zwrotnicy"><button id="pcM">Mleczna</button><button id="pcC">Czarna</button><button id="pcZ">Zielona</button></div></div></section>
 <section data-s="terminale"><h2>Terminale</h2><div class="seg" role="group" aria-label="Terminale"><button id="meZ">Złote</button><button id="meS">Srebrne</button><button id="meC">Czarne</button></div></section>
 <section data-s="nozki"><h2>Nóżki <span id="nNozki"></span></h2><div class="seg" role="group" aria-label="Rodzaj nóżek"><button id="noO">Odsprzęgające</button><button id="noK">Kolce</button><button id="noS">Smukłe kolce</button></div>
     <div class="seg" role="group" aria-label="Kolor nóżek"><button id="nkM">Jak terminale</button><button id="nkC">Czarne</button></div><div id="sNozki" class="kon"></div></section>

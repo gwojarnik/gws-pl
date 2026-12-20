@@ -8,21 +8,22 @@ const I = {
   swiatlo: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/>', maskownica: '<rect x="5" y="4" width="14" height="16" rx="1.5"/><path d="M9 4v16M12 4v16M15 4v16M5 8.5h14M5 12h14M5 15.5h14"/>',
   fornir: '<rect x="5" y="3.5" width="14" height="17" rx="1.5"/><path d="M8 20c0-8 1-12 4-12s4 4 4 12M10.5 20c0-5 .5-8 1.5-8s1.500 3 1.500 8"/>', front: '<path d="M6 3.500h9v17H6zM15 3.500l3.500 2v13l-3.500 2"/>', polysk: '<path d="M12 3.500l1.900 5.600 5.600 1.900-5.600 1.900L12 18.500l-1.900-5.600L4.500 11l5.600-1.900zM19 17v4M17 19h4"/>',
   wymiary: '<rect x="9" y="4" width="10" height="16" rx="1"/><path d="M5 4v16M3.500 4h3M3.500 20h3"/>', glosniki: '<rect x="6" y="3" width="12" height="18" rx="1.500"/><circle cx="12" cy="14.500" r="3.600"/><circle cx="12" cy="7" r="1.500"/>',
-  terminale: '<path d="M6 20v-7a2.500 2.500 0 0 1 5 0v7zM13 20v-7a2.500 2.500 0 0 1 5 0v7zM8.500 10.500V5M15.500 10.500V5"/>', nozki: '<path d="M3.500 6h17v4h-17zM7 10l1 7h1l1-7M14 10l1 7h1l1-7M6 19.500h5M13 19.500h5"/>', plik: '<path d="M12 4v10M8 10.500l4 4 4-4M5 19.500h14"/>',
+  terminale: '<path d="M6 20v-7a2.500 2.500 0 0 1 5 0v7zM13 20v-7a2.500 2.500 0 0 1 5 0v7zM8.500 10.500V5M15.500 10.500V5"/>', zwrotnica: '<rect x="3.5" y="5" width="17" height="14" rx="1.5"/><circle cx="9" cy="12" r="2.8"/><path d="M14.5 9.5h3v5h-3zM6 12h.2M11.8 12h2.7M17.5 12H18"/>', nozki: '<path d="M3.500 6h17v4h-17zM7 10l1 7h1l1-7M14 10l1 7h1l1-7M6 19.500h5M13 19.500h5"/>', plik: '<path d="M12 4v10M8 10.500l4 4 4-4M5 19.500h14"/>',
   pin: '<path d="M9 4h6l-1 6 3 3v1.500H7V13l3-3zM12 14.500V20"/>', pr: '<path d="M6 6l6 6-6 6M13 6l6 6-6 6"/>', le: '<path d="M18 6l-6 6 6 6M11 6l-6 6 6 6"/>', dol: '<path d="M6 6l6 6 6-6M6 13l6 6 6-6"/>', strz: '<path d="M5 9l7 7 7-7"/>', gora: '<path d="M5 15l7-7 7 7"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', ust: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'};
-const N = {zestawy: 'Gotowe zestawy', wnetrze: 'Wnętrze', swiatlo: 'Światło', maskownica: 'Maskownica', fornir: 'Skrzynia', front: 'Front', polysk: 'Połysk', wymiary: 'Wymiary', glosniki: 'Głośniki', terminale: 'Terminale', nozki: 'Nóżki', plik: 'Zapis i PDF'};
+const N = {zestawy: 'Gotowe zestawy', wnetrze: 'Wnętrze', swiatlo: 'Światło', maskownica: 'Maskownica', fornir: 'Skrzynia', front: 'Front', polysk: 'Połysk', wymiary: 'Wymiary', glosniki: 'Głośniki', zwrotnica: 'Zwrotnica', terminale: 'Terminale', nozki: 'Nóżki', plik: 'Zapis i PDF'};
 const S = Object.fromEntries([...mag.querySelectorAll('section')].map(s => [s.dataset.s, s])), KON = ['wymiary', 'glosniki'], LISTA = Object.keys(N).filter(k => k !== 'plik');
 const STALE = [...mag.children], klasa = k => KON.includes(k) ? ' kon' : '', tryb = () => html.dataset.tryb ?? 'klient';
 
 // ---------- bieżąca wartość każdej sekcji, żeby było ją widać bez otwierania
 const wcis = k => S[k].querySelector('[aria-pressed=true]')?.textContent ?? '', txt = id => $(id)?.textContent ?? '';
 const WART = {zestawy: () => 'sześć gotowych', wnetrze: () => wcis('wnetrze'), swiatlo: () => `jasność ${txt('o-moc')}`, maskownica: () => konf.stan().zalozona ? txt('nMask') : 'zdjęta', fornir: () => txt('nFornir'), front: () => txt('nFront'), polysk: () => txt('o-polyskF'),
-  wymiary: () => { const s = konf.stan(); return `${s.wysokosc} × ${s.szerokosc} × ${s.glebokosc} mm`; }, glosniki: () => `${konf.stan().odAmt} i ${konf.stan().odNs} mm od góry`, terminale: () => wcis('terminale'), nozki: () => wcis('nozki')};
+  wymiary: () => { const s = konf.stan(); return `${s.wysokosc} × ${s.szerokosc} × ${s.glebokosc} mm`; }, glosniki: () => `${konf.stan().odAmt} i ${konf.stan().odNs} mm od góry`, zwrotnica: () => txt('nZw') || wcis('zwrotnica'), terminale: () => wcis('terminale'), nozki: () => wcis('nozki')};
 const pamProb = {};
 function probka(k) {
   const s = konf.stan(), drewno = k => { if (!window.silnik) return ''; const p = $('f-' + k).firstChild; if (!pamProb[k] && p.getContext('2d').getImageData(48, 48, 1, 1).data[3]) pamProb[k] = `url(${p.toDataURL('image/jpeg', .8)})`; return pamProb[k] ?? ''; };
   if (k === 'fornir') return s.skrzynia === 'lakier' ? s.lakierS : drewno(s.fornir); if (k === 'maskownica') return s.tkanina;
   if (k === 'front') return s.front === 'lakier' ? s.lakier : s.front === 'kamien' ? `url(tex/kamien/${s.kamien}_m.jpg)` : drewno(konf.fornirFrontu());
+  if (k === 'zwrotnica' && s.zwrotnica === 'podstawa') return {mleczna: '#e3d9c9', czarna: '#141517', zielona: '#144028'}[s.plytkaZw] ?? '#e3d9c9';
   if (k === 'terminale' || k === 'nozki') return k === 'nozki' && s.nozkiKolor === 'czarne' ? '#1c1b1b' : {zloty: 'linear-gradient(135deg,#f0dba6,#b8924e)', srebrny: 'linear-gradient(135deg,#f3f2f0,#9b9894)', czarny: '#1c1b1b'}[s.metal];
   return '';
 }
@@ -109,7 +110,7 @@ function lista() {
   el('<div class="ramka"><span>Tryb konstruktora</span></div>', U);
   const sz = el(`<div class="sz prawy"><div class="cialo szklo ciemne">${glowa()}<button class="przelacz pk" role="switch" title="Klawisz K"><b>Punkty na kolumnie<small>kliknij punkt, aby zmienić część</small></b><i></i></button><div class="przew">${LISTA.map(k => `<button class="wiersz${klasa(k)}" data-k="${k}" aria-expanded="false">${chip(k)}<b>${N[k]}</b><span data-wart="${k}"></span>${ik(I.strz, 's')}</button>`).join('')}</div><div class="stopka"></div></div></div>`, U), u = uchwyt('p', 'Ustawienia', 'ciemne'); U.append(u);
   daj(sz.querySelector('.gl>div'), 'wym'); daj(sz.querySelector('.stopka'), 'zapis', 'plik', 'pobInfo'); const {kon, bezPomocy} = stopkaDolna(sz);
-  const P = {maskownica: [0, -1, 0], front: [0, -1, 0], glosniki: [0, -1, 0], fornir: [1, 0, 0], terminale: [.6, .35, .7], nozki: [0, -1, .3], wymiary: [0, 0, 1]};
+  const P = {maskownica: [0, -1, 0], front: [0, -1, 0], glosniki: [0, -1, 0], fornir: [1, 0, 0], zwrotnica: [0, 0, 1], terminale: [0, 1, .35], nozki: [0, -1, .3], wymiary: [0, 0, 1]};
   const pkt = Object.keys(P).map(k => el(`<button class="pkt niema${klasa(k)}" data-k="${k}" aria-expanded="false" aria-label="${N[k]}"><span>${N[k]}</span></button>`, U));
   const ka = el(`<div class="karta szklo ciemne" hidden><div class="gl"><h2></h2><button class="x" aria-label="Zamknij">${ik(I.x)}</button></div><div class="przew"></div><i class="dziob"></i></div>`, U), kp = ka.querySelector('.przew'); let teraz = '';
   const zamknij = () => { teraz = ''; ka.hidden = true; mag.append(...kp.children); znacz(); if (sk.poza) wy(); wciecia(); }, znacz = () => { for (const b of U.querySelectorAll('.wiersz,.pkt')) b.setAttribute('aria-expanded', b.dataset.k === teraz); };
@@ -129,9 +130,10 @@ function lista() {
   let zyje = true; const petla = () => { if (!zyje) return; requestAnimationFrame(petla); const s = window.silnik; if (!s?.bryla || s.stoi) return; punkty(s); };
   function punkty(s) {
     const q = konf.stan(), g = q.glebokosc / 2, t = s.mT.uniforms, G = s.bryla, W = main.clientWidth, H = main.clientHeight, [c, n] = [Math.cos(s.widok.obrot), Math.sin(s.widok.obrot)], b = q.szerokosc / 2;
-    const M = {maskownica: [-b * .5, 0, G.z0 + 70], glosniki: [b * .45, 0, G.zNs + 70], front: [0, 0, G.z0 * .55], fornir: [G.wc - q.wygiecie, q.gruboscF + G.dc * .5, (G.z0 + G.z1) / 2], terminale: [35, q.gruboscF + G.dc * .6, q.gruboscP + 45], nozki: [-b + 24, q.gruboscF / 2, -q.wysNozek * .5], wymiary: [0, g, q.wysokosc]};
+    const zwP = q.zwrotnica === 'podstawa';
+    const M = {maskownica: [-b * .5, 0, G.z0 + 70], glosniki: [b * .45, 0, G.zNs + 70], front: [0, 0, G.z0 * .55], fornir: [G.wc - q.wygiecie, q.gruboscF + G.dc * .5, (G.z0 + G.z1) / 2], zwrotnica: [-40, q.gruboscF + G.dc * .55, q.gruboscP + 36], terminale: zwP ? [22, q.gruboscF + G.dc - 36, q.gruboscP + 52] : [22, q.gruboscF + G.dc + 14, G.z0 + 38], nozki: [-b + 24, q.gruboscF / 2, -q.wysNozek * .5], wymiary: [0, g, q.wysokosc]};
     const obr = ([x, y, z], o) => [c * x - n * (y - o), o + n * x + c * (y - o), z], kam = t.uCam.value, dol = t.uDol.value, tan = t.uTan.value, il = (v, a) => v.x * a[0] + v.y * a[1] + v.z * a[2];
-    for (const e of pkt) { const p = obr(M[e.dataset.k], g), d = [p[0] - kam.x, p[1] - kam.y, p[2] - kam.z]; let nn = P[e.dataset.k]; const z = il(t.uF.value, d), X = (il(t.uR.value, d) / z + dol.x) / tan * H / 2 + W / 2, Y = H / 2 - (il(t.uU.value, d) / z + dol.y) / tan * H / 2;
+    for (const e of pkt) { if (e.dataset.k === 'zwrotnica' && !zwP) { e.classList.add('niema'); continue; } const p = obr(M[e.dataset.k], g), d = [p[0] - kam.x, p[1] - kam.y, p[2] - kam.z]; let nn = P[e.dataset.k]; const z = il(t.uF.value, d), X = (il(t.uR.value, d) / z + dol.x) / tan * H / 2 + W / 2, Y = H / 2 - (il(t.uU.value, d) / z + dol.y) / tan * H / 2;
       const v = obr(nn, 0), dl = Math.hypot(...d), wid = -(v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / dl / Math.hypot(...nn); e.classList.toggle('niema', z < 50 || wid < .12 || X < 0 || X > W || Y < 0 || Y > H); e.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px)`; }
     if (!ka.hidden && kotw.classList.contains('pkt') && !kotw.classList.contains('niema')) ustawKarte();   // karta idzie za punktem, gdy obracasz kolumnę
   }

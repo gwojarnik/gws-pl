@@ -39,9 +39,9 @@ const GRUPY_K = {
   'Kamień i lastryko': {marmur_bialy: 'marmur biały', marmur_czarny: 'marmur czarny', marmur_zielony: 'marmur zielony', marmur_brazowy: 'marmur brązowy', granit_szary: 'granit szary', granit_czarny: 'granit czarny', granit_labrador: 'granit niebieski', lupek: 'łupek', lastryko_jasne: 'lastryko jasne', lastryko_ciemne: 'lastryko ciemne'}};
 const KAMIENIE = Object.assign({}, ...Object.values(GRUPY_K));
 const NOGI = {odsprzegajace: 'odsprzęgające', kolce: 'kolce na talerzykach', smukle: 'smukłe kolce'}, NOGI_KOLOR = {metal: 'jak terminale', czarne: 'czarne'};
-const METALE = {zloty: 'złote', srebrny: 'srebrne', czarny: 'czarne'}, WNETRZA = {cieple: 'ciepłe studio', studio: 'tło fotograficzne', salon: 'salon', odsluch: 'pokój odsłuchowy'}, FRONTY = {fornir: 'fornir', lakier: 'lakier', kamien: 'kamień'}, SKRZYNIE = {fornir: 'fornir', lakier: 'lakier'};
+const METALE = {zloty: 'złote', srebrny: 'srebrne', czarny: 'czarne'}, ZWROTNICE = {ukryta: 'ukryta', podstawa: 'w podstawie'}, PLYTKI = {mleczna: 'mleczna', czarna: 'czarna', zielona: 'zielona'}, FAKTURY = {len: 'len', plecionka: 'plecionka', jodelka: 'jodełka', koszyk: 'koszyk', melanz: 'melanż'}, WNETRZA = {cieple: 'ciepłe studio', studio: 'tło fotograficzne', salon: 'salon', odsluch: 'pokój odsłuchowy'}, FRONTY = {fornir: 'fornir', lakier: 'lakier', kamien: 'kamień'}, SKRZYNIE = {fornir: 'fornir', lakier: 'lakier'};
 
-const BAZA = {skrzynia: 'fornir', fornir: 'dab', frontJak: true, fornirF: 'dab', lakierS: '#f1efea', front: 'fornir', lakier: '#000000', kamien: 'marmur_czarny', tkanina: '#c4bdb4', polyskS: 29, polyskF: 29, gruboscF: 30, gruboscP: 30, razem: false, metal: 'zloty', tlo: 'cieple',
+const BAZA = {skrzynia: 'fornir', fornir: 'dab', frontJak: true, fornirF: 'dab', lakierS: '#f1efea', front: 'fornir', lakier: '#000000', kamien: 'marmur_czarny', tkanina: '#c4bdb4', fakturaMaski: 'len', polyskS: 29, polyskF: 29, gruboscF: 30, gruboscP: 30, razem: false, metal: 'zloty', zwrotnica: 'ukryta', plytkaZw: 'mleczna', tlo: 'cieple',
   zalozona: true, maska: 'skrzynka', wysokosc: 900, szerokosc: 240, glebokosc: 340, wysSkrzyni: 490, szerTyl: 160, wygiecie: 10, rant: 10, odAmt: 30, odNs: 161, kier: SWIATLO.kier, wys: SWIATLO.wys, odl: SWIATLO.odl, moc: SWIATLO.moc, nozki: 'odsprzegajace', nozkiKolor: 'metal', wysNozek: 40};
 const ZESTAWY = [['Skandynawski dąb', {...BAZA}],
   ['Czarny połysk', {...BAZA, fornir: 'wedzony', front: 'lakier', tkanina: '#e0dad2', polyskS: 36, polyskF: 100, metal: 'srebrny', tlo: 'studio', nozki: 'kolce'}],
@@ -76,7 +76,7 @@ function porzadek(s, zm = {}) {
   if ('odNs' in zm) s.odAmt = Math.min(s.odAmt, s.odNs - AMT - ODSTEP); else s.odNs = Math.max(s.odNs, s.odAmt + AMT + ODSTEP);   // głośniki odpychają się, zamiast nachodzić
   return s;
 }
-const KLUCZ = 'gws-konfigurator-1', KLUCZ_K = 'gws-konfigurator-konstrukcja-1', LISTY = {skrzynia: SKRZYNIE, fornir: FORNIRY, fornirF: FORNIRY, front: FRONTY, kamien: KAMIENIE, metal: METALE, nozki: NOGI, nozkiKolor: NOGI_KOLOR, tlo: WNETRZA, maska: {skrzynka: 1, front: 1}};
+const KLUCZ = 'gws-konfigurator-1', KLUCZ_K = 'gws-konfigurator-konstrukcja-1', LISTY = {skrzynia: SKRZYNIE, fornir: FORNIRY, fornirF: FORNIRY, front: FRONTY, kamien: KAMIENIE, metal: METALE, zwrotnica: ZWROTNICE, plytkaZw: PLYTKI, fakturaMaski: FAKTURY, nozki: NOGI, nozkiKolor: NOGI_KOLOR, tlo: WNETRZA, maska: {skrzynka: 1, front: 1}};
 function poprawny(s) {
   const o = {...BAZA}; if (!s) return o;
   for (const k in o) if (typeof s[k] === typeof o[k] && s[k] === s[k]) o[k] = s[k];
@@ -146,10 +146,14 @@ function pokaz() {
   $('nLitry').textContent = `wnętrze ok. ${bryla(stan).litry.toFixed(0)} l`;
   $('nFornir').textContent = nazwaSkrzyni(); wci('skF', stan.skrzynia === 'fornir'); wci('skL', stan.skrzynia === 'lakier'); $('lakieryS').hidden = stan.skrzynia !== 'lakier';
   $('fornirFrontu').hidden = stan.front !== 'fornir'; $('jakWiersz').hidden = stan.skrzynia === 'lakier'; $('jakSkrzynia').checked = stan.frontJak; $('fornirySF').hidden = jakSkrzynia();
-  $('nFront').textContent = nazwaFrontu(); $('nMask').textContent = nazwa(MASKI, stan.tkanina);
+  $('nFront').textContent = nazwaFrontu(); $('nMask').textContent = `${nazwa(MASKI, stan.tkanina)}, ${FAKTURY[stan.fakturaMaski]}`;
+  for (const [id, k] of Object.entries({tfL: 'len', tfP: 'plecionka', tfJ: 'jodelka', tfK: 'koszyk', tfM: 'melanz'})) wci(id, stan.fakturaMaski === k);
   for (const k in FORNIRY) { wci('f-' + k, k === stan.fornir); wci('g-' + k, k === stan.fornirF); } for (const k in KAMIENIE) wci('k-' + k, k === stan.kamien);
   wci('frF', stan.front === 'fornir'); wci('frL', stan.front === 'lakier'); wci('frK', stan.front === 'kamien'); $('lakiery').hidden = stan.front !== 'lakier'; $('kamienie').hidden = stan.front !== 'kamien';
   wci('meZ', stan.metal === 'zloty'); wci('meS', stan.metal === 'srebrny'); wci('meC', stan.metal === 'czarny'); wci('stC', stan.tlo === 'cieple'); wci('stN', stan.tlo === 'studio'); wci('stS', stan.tlo === 'salon'); wci('stO', stan.tlo === 'odsluch');
+  wci('zwU', stan.zwrotnica === 'ukryta'); wci('zwP', stan.zwrotnica === 'podstawa'); $('plytkaRow').hidden = stan.zwrotnica !== 'podstawa';
+  wci('pcM', stan.plytkaZw === 'mleczna'); wci('pcC', stan.plytkaZw === 'czarna'); wci('pcZ', stan.plytkaZw === 'zielona');
+  $('nZw').textContent = stan.zwrotnica === 'podstawa' ? `w podstawie (${stan.plytkaZw})` : 'ukryta';
   wci('maS', stan.maska === 'skrzynka'); wci('maF', stan.maska === 'front'); $('zdejmij').textContent = stan.zalozona ? 'Zdejmij maskownicę' : 'Załóż maskownicę';
   for (const [id, k] of [['lakiery', 'lakier'], ['lakieryS', 'lakierS'], ['maski', 'tkanina']]) { let jest = false; for (const b of $(id).querySelectorAll('button')) { const t = b.dataset.k === stan[k]; jest ||= t; b.setAttribute('aria-pressed', t); }
     $(id).querySelector('label').setAttribute('aria-pressed', !jest); $(id).querySelector('input').value = stan[k]; }
@@ -184,8 +188,8 @@ for (const [id, L, k] of [['lakiery', LAKIERY, 'lakier'], ['lakieryS', LAKIERY, 
 }
 const klik = {frF: () => ({front: 'fornir', polyskF: stan.front === 'fornir' ? stan.polyskF : stan.skrzynia === 'fornir' ? stan.polyskS : BAZA.polyskF}),
   skF: () => ({skrzynia: 'fornir', polyskS: stan.skrzynia === 'fornir' ? stan.polyskS : BAZA.polyskS}), skL: () => ({skrzynia: 'lakier', fornirF: jakSkrzynia() ? stan.fornir : stan.fornirF, polyskS: stan.skrzynia === 'fornir' ? 100 : stan.polyskS}), frL: () => ({front: 'lakier', polyskF: stan.front === 'fornir' ? 100 : stan.polyskF}), frK: () => ({front: 'kamien', polyskF: stan.front === 'fornir' ? 80 : stan.polyskF}),
-  meZ: () => ({metal: 'zloty'}), meS: () => ({metal: 'srebrny'}), meC: () => ({metal: 'czarny'}), noO: () => ({nozki: 'odsprzegajace'}), noK: () => ({nozki: 'kolce'}), noS: () => ({nozki: 'smukle'}), nkM: () => ({nozkiKolor: 'metal'}), nkC: () => ({nozkiKolor: 'czarne'}), stC: () => ({tlo: 'cieple'}), stN: () => ({tlo: 'studio'}), stS: () => ({tlo: 'salon'}), stO: () => ({tlo: 'odsluch'}),
-  maS: () => ({maska: 'skrzynka', zalozona: true}), maF: () => ({maska: 'front', zalozona: true}), zdejmij: () => ({zalozona: !stan.zalozona})};
+  meZ: () => ({metal: 'zloty'}), meS: () => ({metal: 'srebrny'}), meC: () => ({metal: 'czarny'}), zwU: () => ({zwrotnica: 'ukryta'}), zwP: () => ({zwrotnica: 'podstawa'}), pcM: () => ({plytkaZw: 'mleczna'}), pcC: () => ({plytkaZw: 'czarna'}), pcZ: () => ({plytkaZw: 'zielona'}), noO: () => ({nozki: 'odsprzegajace'}), noK: () => ({nozki: 'kolce'}), noS: () => ({nozki: 'smukle'}), nkM: () => ({nozkiKolor: 'metal'}), nkC: () => ({nozkiKolor: 'czarne'}), stC: () => ({tlo: 'cieple'}), stN: () => ({tlo: 'studio'}), stS: () => ({tlo: 'salon'}), stO: () => ({tlo: 'odsluch'}),
+  maS: () => ({maska: 'skrzynka', zalozona: true}), maF: () => ({maska: 'front', zalozona: true}), tfL: () => ({fakturaMaski: 'len'}), tfP: () => ({fakturaMaski: 'plecionka'}), tfJ: () => ({fakturaMaski: 'jodelka'}), tfK: () => ({fakturaMaski: 'koszyk'}), tfM: () => ({fakturaMaski: 'melanz'}), zdejmij: () => ({zalozona: !stan.zalozona})};
 for (const id in klik) $(id).onclick = () => zmien(klik[id]());
 $('stO').onpointerenter = () => silnik?.wnetrze().catch(() => {});   // pokój dociąga się już przy najechaniu
 $('jakSkrzynia').onchange = e => zmien(e.target.checked ? {frontJak: true} : {frontJak: false, fornirF: stan.fornir});   // po odznaczeniu front zaczyna od forniru skrzyni
@@ -482,10 +486,10 @@ start();
 
 // ---------- PDF i obraz
 const tabela = () => { const l = k => DEF[k][5](stan[k]); return [['Skrzynia i podstawa', stan.skrzynia === 'lakier' ? `lakier ${nazwa(LAKIERY, stan.lakierS)} ${stan.lakierS}` : FORNIRY[stan.fornir].n], ['Front', FRONTY[stan.front]], ['Wzór lub kolor frontu', stan.front === 'fornir' ? nazwaFrontu() : stan.front === 'lakier' ? `${nazwa(LAKIERY, stan.lakier)} ${stan.lakier}` : KAMIENIE[stan.kamien]], ['Połysk frontu', l('polyskF')], ['Połysk skrzyni i podstawy', l('polyskS')],
-  ['Maskownica', stan.maska === 'front' ? 'na cały front' : 'na skrzynię'], ['Kolor maskownicy', `${nazwa(MASKI, stan.tkanina)} ${stan.tkanina}`], ['Terminale', METALE[stan.metal]], ['Nóżki', NOGI[stan.nozki]], ['Kolor nóżek', stan.nozkiKolor === 'metal' ? METALE[stan.metal] : 'czarne'],
+  ['Maskownica', stan.maska === 'front' ? 'na cały front' : 'na skrzynię'], ['Tkanina maskownicy', `${FAKTURY[stan.fakturaMaski]}, ${nazwa(MASKI, stan.tkanina)} ${stan.tkanina}`], ['Zwrotnica', stan.zwrotnica === 'podstawa' ? `odsłonięta w podstawie (${stan.plytkaZw})` : 'ukryta (terminale z tyłu skrzyni)'], ['Terminale', METALE[stan.metal]], ['Nóżki', NOGI[stan.nozki]], ['Kolor nóżek', stan.nozkiKolor === 'metal' ? METALE[stan.metal] : 'czarne'],
   ...['wysokosc', 'szerokosc', 'glebokosc', 'wysSkrzyni', 'szerTyl', 'wygiecie', 'rant', 'gruboscF', 'gruboscP'].map(k => [DEF[k][1], l(k)]), ['Wysokość nóżek', l('wysNozek')], ['Wysokość z nóżkami', mm(stan.wysokosc + stan.wysNozek)], ['Wysokotonowy od góry', l('odAmt')], ['Nisko-średniotonowy od góry', l('odNs')], ['Wnętrze (ścianki 18 mm)', `ok. ${bryla(stan).litry.toFixed(1).replace('.', ',')} l`]]; };
 const kolor = (L, k) => L.some(x => x[0] === k) ? nazwa(L, k) : `własny ${k}`;
-const tabelaKlienta = () => tabela().slice(0, 10).map(([a, b]) => [a, a === 'Skrzynia i podstawa' && stan.skrzynia === 'lakier' ? 'lakier ' + kolor(LAKIERY, stan.lakierS) : a === 'Kolor maskownicy' ? kolor(MASKI, stan.tkanina) : a === 'Wzór lub kolor frontu' && stan.front === 'lakier' ? kolor(LAKIERY, stan.lakier) : b]);
+const tabelaKlienta = () => tabela().slice(0, 11).map(([a, b]) => [a, a === 'Skrzynia i podstawa' && stan.skrzynia === 'lakier' ? 'lakier ' + kolor(LAKIERY, stan.lakierS) : a === 'Tkanina maskownicy' ? `${FAKTURY[stan.fakturaMaski]}, ${kolor(MASKI, stan.tkanina)}` : a === 'Wzór lub kolor frontu' && stan.front === 'lakier' ? kolor(LAKIERY, stan.lakier) : b]);
 async function pdf() {
   const s = silnik, bylo = [s.maskPoz, s.maskAlfa, s.maskJest], etapByl = etapStart, info = p => { $('pobInfo').textContent = p < 1 ? `Przygotowuję PDF: ${Math.round(p * 100)}%` : 'PDF jest gotowy do zapisania.'; }; info(0);
   etapStart = 'generowanie PDF';

@@ -24,23 +24,41 @@ export async function zrobPdf(silnik, s, tabela, uwagi, ujecia, postep, klient =
     d.link(xu, 289.4, wu, 3.4, {url: 'https://gws.pl'});
   };
 
-  // ---------- strona 1: ujęcia
+  // ---------- strona 1: dwa duże ujęcia (z maskownicą i bez maskownicy) + 4 miniatury
   T('Kolumna Gemstone Destinatio', 14, 21, 21, 'bold'); T(dzis, 196, 21, 9, 'normal', {align: 'right'}, 110);
   if (!klient) T(`Wysokość ${s.wysokosc} (z nóżkami ${s.wysokosc + s.wysNozek}), szerokość ${s.szerokosc}, głębokość ${s.glebokosc} mm`, 14, 28, 10, 'normal', {}, 90);
   const mob = !!silnik.jestAndroid;
-  const wDuze = mob ? 1440 : 2150, hDuze = mob ? (klient ? 1147 : 1440) : (klient ? 1713 : 2150), sppDuze = mob ? 128 : 160;
+  const yd = klient ? 27 : 34, wd = 89, hd = klient ? 132 : 148, gapD = 4;
+  const wDuze = mob ? 760 : 1100, hDuze = Math.round(wDuze * hd / wd), sppDuze = mob ? 128 : 160;
   const wMini = mob ? 480 : 600, hMini = mob ? 600 : 750, sppMini = mob ? 72 : 96;
-  const duze = await silnik.ujecie({...silnik.widok, cel: silnik.widok.cel.clone()}, wDuze, hDuze, sppDuze, {mime: 'image/png', postep: p => postep(p * .45)}); postep(.45);
-  const yd = klient ? 28 : 34, wd = klient ? 145 : 182, ym = yd + wd + 4;   // klient dostaje jedną stronę: ujęcia i wybrane materiały, bez wymiarów (bezstratny PNG; na Androidzie 1440 px dla bezpieczeństwa VRAM)
-  d.addImage(duze, 'PNG', 14, yd, 182, wd, undefined, 'FAST');
+  const ujecieGlowne = {...silnik.widok, cel: silnik.widok.cel.clone()};
+  const byloMask = [silnik.maskJest, silnik.maskPoz];
+  let zMaska, bezMaski;
+  try {
+    silnik.maskJest = true; silnik.maskPoz = 0; silnik.maskownica();
+    zMaska = await silnik.ujecie(ujecieGlowne, wDuze, hDuze, sppDuze, {mime: 'image/png', postep: p => postep(p * .28)}); postep(.28);
+    silnik.maskJest = false; silnik.maskPoz = 0; silnik.maskownica();
+    bezMaski = await silnik.ujecie(ujecieGlowne, wDuze, hDuze, sppDuze, {mime: 'image/png', postep: p => postep(.28 + p * .28)}); postep(.56);
+  } finally {
+    [silnik.maskJest, silnik.maskPoz] = byloMask; silnik.maskownica();
+  }
+  d.addImage(zMaska, 'PNG', 14, yd, wd, hd, undefined, 'FAST');
+  T('Z maskownicą', 14, yd + hd + 4.3, 8.5, 'normal', {}, 90);
+  d.addImage(bezMaski, 'PNG', 14 + wd + gapD, yd, wd, hd, undefined, 'FAST');
+  T('Bez maskownicy', 14 + wd + gapD, yd + hd + 4.3, 8.5, 'normal', {}, 90);
+  const ym = yd + hd + (klient ? 9 : 11), hm = 54.4;
   for (let i = 0; i < ujecia.length; i++) {
-    const [n, w] = ujecia[i], x = 14 + i * 46.17, baza = .45 + .13 * i;
-    const o = await silnik.ujecie(w, wMini, hMini, sppMini, {mime: 'image/png', postep: p => postep(baza + .13 * p)}); postep(baza + .13);
-    d.addImage(o, 'PNG', x, ym, 43.5, 54.4, undefined, 'FAST'); T(n, x, ym + 59.5, 8.5, 'normal', {}, 90);
+    const [n, w] = ujecia[i], x = 14 + i * 46.17, baza = .56 + .11 * i;
+    const bezM = klient && n === 'Zbliżenie';
+    if (bezM) { silnik.maskJest = false; silnik.maskPoz = 0; silnik.maskownica(); }
+    const o = await silnik.ujecie(w, wMini, hMini, sppMini, {mime: 'image/png', postep: p => postep(baza + .11 * p)}); postep(baza + .11);
+    if (bezM) { [silnik.maskJest, silnik.maskPoz] = byloMask; silnik.maskownica(); }
+    d.addImage(o, 'PNG', x, ym, 43.5, hm, undefined, 'FAST'); T(n, x, ym + hm + 4.5, 8.5, 'normal', {}, 90);
   }
   if (klient) {
-    tabela.forEach(([a, b], i) => { const x = i < 5 ? 14 : 108, y = 246 + (i % 5) * 6.4; T(a, x, y, 9, 'normal', {}, 100); T(b, x + 88, y, 9, 'bold', {align: 'right'}); d.setLineWidth(.1); d.setDrawColor(205); d.line(x, y + 2, x + 88, y + 2); });
-    T('Wizualizacja poglądowa. Przed zamówieniem porównaj kolor i rysunek materiałów z próbką.', 14, 281, 8.5, 'normal', {}, 90);
+    const polK = Math.ceil(tabela.length / 2);
+    tabela.forEach(([a, b], i) => { const x = i < polK ? 14 : 108, y = 237 + (i % polK) * 5.8; T(a, x, y, 8.6, 'normal', {}, 100); T(b, x + 88, y, 8.6, 'bold', {align: 'right'}); d.setLineWidth(.1); d.setDrawColor(205); d.line(x, y + 1.8, x + 88, y + 1.8); });
+    T('Wizualizacja poglądowa. Przed zamówieniem porównaj kolor i rysunek materiałów z próbką.', 14, 280.5, 8.5, 'normal', {}, 90);
     stopka(1); postep(1); return d.output('blob');
   }
   stopka(1);

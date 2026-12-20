@@ -76,12 +76,12 @@ function lampy(p, sw) {
 // ---------- klucz zmian podzielony na grupy pól i jawna tabela zależności „ustawienie -> ID obiektów” (g2.a planu obrazu, szablon_shader.js)
 // WYCINKI = 0 wycofuje całą zmianę: każda zmiana ustawień znowu czyści i liczy całe zdjęcie (pełne czysc(S)); ?wycinki=0 robi to samo w przeglądarce.
 export const WYCINKI = 1;
-const GRUPY = {metal: ['metal'], nozkiKolor: ['nozkiKolor'], tkanina: ['tkanina'], skrzynia: ['skrzynia', 'fornir', 'lakierS', 'polyskS'],
+const GRUPY = {metal: ['metal'], nozkiKolor: ['nozkiKolor'], tkanina: ['tkanina', 'fakturaMaski'], skrzynia: ['skrzynia', 'fornir', 'lakierS', 'polyskS'],
   front: ['front', 'lakier', 'kamien', 'fornirF', 'polyskF', 'frontJak'],
-  geometria: ['nozki', 'wysNozek', 'wysokosc', 'szerokosc', 'glebokosc', 'wysSkrzyni', 'szerTyl', 'wygiecie', 'rant', 'odAmt', 'odNs', 'gruboscF', 'gruboscP', 'maska', 'razem'],
+  geometria: ['nozki', 'wysNozek', 'wysokosc', 'szerokosc', 'glebokosc', 'wysSkrzyni', 'szerTyl', 'wygiecie', 'rant', 'odAmt', 'odNs', 'gruboscF', 'gruboscP', 'maska', 'razem', 'zwrotnica', 'plytkaZw'],
   scena: ['tlo', 'swiatlo', 'kier', 'wys', 'odl', 'moc']};
 const W_GRUPACH = new Set(Object.values(GRUPY).flat());
-export const ID = {FRONT: 1, BAZA: 2, SKRZ: 3, MASK: 4, TERM: 5, NOGA: 36};
+export const ID = {FRONT: 1, BAZA: 2, SKRZ: 3, MASK: 4, TERM: 5, NOGA: 36, ZW_MET: 43};
 // Drugi bufor (zestawy.foto, K05): po wycinku pełny kadr liczy się po cichu od nowa, porcjami między klatkami (BUDZET_DOMK ms pracy karty na klatkę),
 // a na ekranie zostaje bieżące zdjęcie. Podmiana dopiero przy tej samej liczbie próbek i tych samych przebiegach [start, spp] co zdjęcie główne.
 // Zmiana bryły albo sceny przy tym samym kadrze (nie przeciągany suwak) też liczy się w drugim buforze; stare zdjęcie zostaje do gotowości nowego.
@@ -107,7 +107,7 @@ const CIAGNIECIE = 250;   // ms: krótszy odstęp między zmianami bryły lub sc
 // grupa -> lista grup ID; każda grupa ID dostaje osobny prostokąt wycinka (TERM i NOGA osobno, żeby nie rozciągać jednego prostokąta przez całą kolumnę).
 // null: zmiana całej kolumny albo sceny -> pełne przeliczenie. Pola spoza tabeli trafiają do grupy „inne” i też liczą wszystko od nowa.
 export const ZALEZNOSCI = {
-  metal: s => [[ID.TERM], ...(s.nozkiKolor === 'metal' ? [[ID.NOGA]] : [])],              // nóżki „jak terminale” mają ten sam uMet
+  metal: s => [[ID.TERM], ...(s.nozkiKolor === 'metal' ? [[ID.NOGA]] : []), ...(s.zwrotnica === 'podstawa' ? [[ID.ZW_MET]] : [])],              // nóżki „jak terminale” i dystanse mają ten sam uMet
   nozkiKolor: () => [[ID.NOGA]],
   tkanina: () => [[ID.MASK]],
   skrzynia: s => [[ID.BAZA, ID.SKRZ], ...(s.front === 'fornir' && s.frontJak && s.skrzynia === 'fornir' ? [[ID.FRONT]] : [])],
@@ -201,7 +201,7 @@ export class Silnik {
       uWB: 120, uHB: 900, uDC: 310, uZ0: 400, uZ1: 890, uWc: 110, uWk: 80, uWyg: 10, uOS: 170, uYt: 240, uGr: true, uCav: false, uGa: v(), uGb: v(), uNz: 639, uAz: 809, uSk: new THREE.Vector4(1, 1, 1, 1),
       tFront: null, tKraw: null, tPodst: null, tBokP: null, tCzolo: null, tBok: null, tGora: null, tTyl: null, tProsty: null, tLen: null, tPos: null, tKam: null, tArk: null, tDyw: null, tWn: null, tWz: null, uLi: LISCIE.li, uKu: LISCIE.kule, uJs: 1, uJl: new THREE.Vector2(), uBezEm: false,
       uJ: v(), uS: v(), uC: v(), uKon: 1, uPor: 1, uSmu: 1, uCut: 0, uJ2: v(), uS2: v(), uC2: v(), uK2: v(), uCut2: 0, uFr: 0, uLakKol: v(), uSkL: false, uSkK: v(), uGlS: .3, uGlF: .3, uTk: v(), uMet: v(), uPodl: v(), uSc: v(), uTlo: 0, uLewa: v(),
-      uStyk: styk, uPrawo: prawo, uWglab: wglab, lP: t5(v), lU: t5(v), lV: t5(v), lN: t5(v), lE: t5(v), lA: t5(() => 1), lQ: t5(() => .2), uAmb: v(), uSl: v(), uSe: v(), uSq: 0, uNo: 0, uNh: 3, uNcz: false, uHdri: 0, tHdri: null, uHdriK: HDRI_K, uHdriObr: 0},
+      uStyk: styk, uPrawo: prawo, uWglab: wglab, lP: t5(v), lU: t5(v), lV: t5(v), lN: t5(v), lE: t5(v), lA: t5(() => 1), lQ: t5(() => .2), uAmb: v(), uSl: v(), uSe: v(), uSq: 0, uNo: 0, uNh: 3, uNcz: false, uZw: 0, uPcb: 0, uTf: 0, uHdri: 0, tHdri: null, uHdriK: HDRI_K, uHdriObr: 0},
       {blending: THREE.CustomBlending, blendSrc: THREE.ConstantAlphaFactor, blendDst: THREE.OneMinusConstantAlphaFactor, blendEquation: THREE.AddEquation, transparent: true});
     this.mG = M(plan(0), {uJit: new THREE.Vector2(), uCamP: v(), uRP: v(), uUP: v(), uFP: v(), uDolP: new THREE.Vector2(), uGaP: 0, uRotP: new THREE.Vector2(1, 0)}); Object.assign(this.mG.uniforms, this.mT.uniforms);   // te same ustawienia sceny
     this.programy = [[this.mT, this.mG]]; this.M = M;    this.mH = M(pamiec, {t0: null, t1: null, t2: null, t3: null, g1: null, h0: null, h1: null, h2: null, uCap: 0, uKl: 0, uStart0: 0, uRusza: false, uJl: new THREE.Vector2()});
@@ -323,24 +323,39 @@ export class Silnik {
       }, 2500))
     ]);
   }
+  // wariant programu dla (wn: pokój odsłuchowy, zw: odsłonięta zwrotnica w podstawie) — ładowany leniwie przy pierwszym wyborze
+  async wariantProg(wn, zw) {
+    const idx = wn + zw * 2;
+    if (this.programy[idx]) return this.programy[idx];
+    this.wProg ??= {};
+    return this.wProg[idx] ??= (async () => {
+      const [a, b] = this.programy[0];
+      const T = this.M(trace(wn, zw), {}, {blending: a.blending, blendSrc: a.blendSrc, blendDst: a.blendDst, blendEquation: a.blendEquation, transparent: true});
+      const G = this.M(plan(wn, zw), {});
+      T.uniforms = a.uniforms; G.uniforms = b.uniforms;
+      await Promise.all([this.program(T, `trace(${wn},${zw})`), this.program(G, `plan(${wn},${zw})`)]);
+      this.programy[idx] = [T, G]; this.pomin = Math.max(this.pomin, 5);
+      return this.programy[idx];
+    })().catch(e => { delete this.wProg[idx]; throw e; });
+  }
   // pokój odsłuchowy wczytuje się dopiero po wybraniu: własne tekstury i własny program
   async wnetrze() {
     return this.wWnetrze ??= (async () => {
       const u = this.mT.uniforms; await Promise.all([['tDyw', 'pokoj/dywan'], ['tWn', 'pokoj/rzeczy'], ['tWz', 'pokoj/wzor']].map(async ([k, f]) => { const t = await this.tekstura(f); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; u[k].value = t; }));
-      const [a, b] = this.programy[0], T = this.M(trace(1), {}, {blending: a.blending, blendSrc: a.blendSrc, blendDst: a.blendDst, blendEquation: a.blendEquation, transparent: true}), G = this.M(plan(1), {}); T.uniforms = a.uniforms; G.uniforms = b.uniforms;
-      await Promise.all([this.program(T, 'trace(1) — pokój odsłuchowy'), this.program(G, 'plan(1) — pokój odsłuchowy')]);
-      this.programy[1] = [T, G]; this.pomin = Math.max(this.pomin, 5);
+      await this.wariantProg(1, 0);
     })().catch(e => { this.wWnetrze = null; throw e; });
   }
   ustaw(s) {                            // stan konfiguratora -> materiały
-    s.fornirF ??= s.fornir; this.chce = s; const u = this.mT.uniforms, gotF = f => !f.ark || !!this.arkusze[f.ark], brak = [!gotF(s.fornir) && this.arkusz(s.fornir.ark), s.front === 'fornir' && !gotF(s.fornirF) && this.arkusz(s.fornirF.ark), s.front === 'kamien' && s.kamien && !this.kamienie[s.kamien]?.image && this.kamien(s.kamien), PLAN[s.tlo].wn && !this.programy[1] && this.wnetrze()].filter(Boolean);
-    const pelny = s; if (brak.length) { Promise.all(brak).then(() => { if (this.chce === pelny) this.ustaw(pelny); }, e => console.error(e)); if (this.s) s = {...s, tlo: PLAN[s.tlo].wn && !this.programy[1] ? this.s.tlo : s.tlo, fornir: gotF(s.fornir) ? s.fornir : this.s.fornir, fornirF: gotF(s.fornirF) ? s.fornirF : this.s.fornirF, ...(s.front === 'kamien' && !this.kamienie[s.kamien]?.image ? {front: this.s.front, kamien: this.s.kamien, polyskF: this.s.polyskF} : {})}; }
+    s.fornirF ??= s.fornir; this.chce = s; const u = this.mT.uniforms, gotF = f => !f.ark || !!this.arkusze[f.ark], wnC = PLAN[s.tlo].wn ? 1 : 0, zwC = s.zwrotnica === 'podstawa' ? 1 : 0, idxC = wnC + zwC * 2;
+    const brak = [!gotF(s.fornir) && this.arkusz(s.fornir.ark), s.front === 'fornir' && !gotF(s.fornirF) && this.arkusz(s.fornirF.ark), s.front === 'kamien' && s.kamien && !this.kamienie[s.kamien]?.image && this.kamien(s.kamien), wnC && !this.programy[1] && this.wnetrze(), (!wnC || this.programy[1]) && !this.programy[idxC] && this.wariantProg(wnC, zwC)].filter(Boolean);
+    const pelny = s; if (brak.length) { Promise.all(brak).then(() => { if (this.chce === pelny) this.ustaw(pelny); }, e => console.error(e)); if (this.s) s = {...s, tlo: wnC && !this.programy[1] ? this.s.tlo : s.tlo, zwrotnica: !this.programy[idxC] && !this.programy[zwC * 2] ? this.s.zwrotnica : s.zwrotnica, fornir: gotF(s.fornir) ? s.fornir : this.s.fornir, fornirF: gotF(s.fornirF) ? s.fornirF : this.s.fornirF, ...(s.front === 'kamien' && !this.kamienie[s.kamien]?.image ? {front: this.s.front, kamien: this.s.kamien, polyskF: this.s.polyskF} : {})}; }
     if (s.front === 'kamien' && this.kamienie[s.kamien]?.image) u.tKam.value = this.kamienie[s.kamien]; if (s.fornir.ark && this.arkusze[s.fornir.ark]?.image) u.tArk.value = this.arkusze[s.fornir.ark];
     if (s.front === 'fornir' && s.fornirF.ark && this.arkusze[s.fornirF.ark]?.image) u.tKam.value = this.arkusze[s.fornirF.ark];
     const grupy = grupyZmian(s), klucz = Object.values(grupy).join('|'); this.grupy = grupy;
     if (klucz !== this.klucz) { const t = performance.now(); this.odstepZmian = t - (this.tZmiany ?? -1e9); this.tZmiany = t; this.klucz = klucz; this.zmiana = true; }   // klucz zmian = złożenie kluczy grup
-    const nz = NOZKI[s.nozki] ?? 0, nh = nz ? s.wysNozek : 3; u.uNo.value = nz; u.uNh.value = nh; u.uNcz.value = s.nozkiKolor === 'czarne'; styk.z = -nh - (PLAN[s.tlo].wn && nz ? 3 : 0);   // podłoga obniża się o wysokość nóżek
-    const f = s.fornir, p = PLAN[s.tlo]; [this.mT, this.mG] = this.programy[p.wn && this.programy[1] ? 1 : 0]; moc = p.tlo === 2 ? .25 : 1;
+    const nz = NOZKI[s.nozki] ?? 0, nh = nz ? s.wysNozek : 3; u.uNo.value = nz; u.uNh.value = nh; u.uNcz.value = s.nozkiKolor === 'czarne'; u.uZw.value = s.zwrotnica === 'podstawa' ? 1 : 0; u.uPcb.value = {mleczna: 0, czarna: 1, zielona: 2}[s.plytkaZw] ?? 0; u.uTf.value = {len: 0, plecionka: 1, jodelka: 2, koszyk: 3, melanz: 4}[s.fakturaMaski] ?? 0; styk.z = -nh - (PLAN[s.tlo].wn && nz ? 3 : 0);   // podłoga obniża się o wysokość nóżek
+    const f = s.fornir, p = PLAN[s.tlo], wnA = p.wn && this.programy[1] ? 1 : 0, zwA = s.zwrotnica === 'podstawa' ? 1 : 0;
+    [this.mT, this.mG] = this.programy[wnA + zwA * 2] ?? this.programy[wnA]; moc = p.tlo === 2 ? .25 : 1;
     if (this.mT !== this.mTbyl || s.tlo !== this.tloByl) { this.mTbyl = this.mT; this.tloByl = s.tlo; this.pomin = Math.max(this.pomin, 5); }   // inne wnętrze lub świeży program: pierwsze klatki nie mówią nic o szybkości
     const b = f.wzorzec ? vS : wS; u.uJ.value = b(f.jasny); u.uS.value = b(f.sredni); u.uC.value = b(f.ciemny);
     u.uKon.value = f.kontrast; u.uPor.value = f.pory ?? 1; u.uSmu.value = f.smugi ?? 1; u.uCut.value = f.ark ? 2 : f.prosty ? 1 : 0;
@@ -368,7 +383,7 @@ export class Silnik {
   // maskownica: poz 0 = założona, rośnie wraz z oddalaniem (mm)
   maskownica() {
     const u = this.mT.uniforms, G = this.bryla, [x0, z0, x1, z1] = G.maska, y = this.maskPoz;
-    u.uGr.value = this.maskJest; u.uGa.value.set(x0, -10 - y, z0); u.uGb.value.set(x1, -y, z1); u.uCav.value = !this.maskJest || y > .5;
+    u.uGr.value = this.maskJest; u.uGa.value.set(x0, -12.5 - y, z0); u.uGb.value.set(x1, -2.5 - y, z1); u.uCav.value = !this.maskJest || y > .5;
   }
   // K12: włącza (1) albo wyłącza (0) mapę HDRI w odbiciach S; plik pobiera się przy pierwszym włączeniu. Zmiana liczy zdjęcie od nowa.
   async hdri(wl) {
