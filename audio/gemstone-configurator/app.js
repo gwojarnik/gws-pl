@@ -426,18 +426,26 @@ async function start(zap) {
   pokaz(); if (!zap?.stan && PARAM('konstruktor') === '1') ustawTryb('konstruktor');   // ?konstruktor=1 tylko jako dodatek (K07): w ramce artefaktu może nie dotrzeć
   try {
     etapStart = 'tworzenie silnika WebGL';
+    window.start?.etap?.('Tworzę silnik WebGL…', .03);
     const s = new Silnik(c); aktywnySilnik = s;
     c.addEventListener('webglcontextlost', e => { e.preventDefault(); blad(new Error('utracony kontekst WebGL (webglcontextlost)'), etapStart); });
     etapStart = 'wczytywanie tekstur i kompilacja shaderów';
     const pokoj = stan.tlo === 'odsluch' ? s.wnetrze().then(() => 1, err => { console.warn('Pokój odsłuchowy niedostępny na starcie:', err); return 0; }) : 1;
     await s.wczytaj(stan.tlo === 'salon' || stan.tlo === 'odsluch' || !!(FORNIRY[stan.fornir].prosty || FORNIRY[fornirFrontu()].prosty)); if (!await pokoj) stan.tlo = 'salon';
     etapStart = 'konfiguracja sceny';
+    window.start?.etap?.('Konfiguruję scenę…', .07);
     s.prosty.catch(() => {}).then(() => probki(s.obrazy)).then(() => dispatchEvent(new Event('stan'))); silnik = s; window.silnik = s; s.ustaw(doSilnika());
     const r = c.parentNode.getBoundingClientRect(); s.rozmiar(r.width, r.height, devicePixelRatio || 1, window.uklad.dol()); window.uklad.start();
     Object.assign(s.widok, doWidoku(kadr(0))); masCel = stan.zalozona ? 0 : 1; ustawMas(masCel); pokaz();
     const roz = new ResizeObserver(() => { const r = c.parentNode.getBoundingClientRect(); if (r.width > 8 && r.height > 8) s.rozmiar(r.width, r.height, devicePixelRatio || 1, window.uklad.dol()); }); roz.observe(c.parentNode);
     etapStart = 'pierwsza klatka';
-    requestAnimationFrame(t => { try { petla(t); window.start?.gotowe(() => silnik.mix >= 1); } catch (err) { blad(err, 'pierwsza klatka'); } });
+    window.start?.etap?.('Renderuję pierwszą klatkę…', .08);
+    requestAnimationFrame(t => {
+      try {
+        petla(t);
+        requestAnimationFrame(() => window.start?.gotowe(() => silnik.mix >= 1));
+      } catch (err) { blad(err, 'pierwsza klatka'); }
+    });
     if (PARAM('jakosc') === 'wysoka') s.jakosc = 'wysoka';
     if (PARAM('diag') === '1') diag();
   } catch (e) { blad(e, etapStart); }

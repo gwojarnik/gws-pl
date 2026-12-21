@@ -69,6 +69,7 @@ section+section{margin-top:14px}
 #stan i{width:48px;height:3px;border-radius:2px;background:#ffffff38;overflow:hidden}#stan b{display:block;height:100%;background:#dba26b;transform-origin:left;transform:scaleX(var(--p,0));transition:transform .25s linear}
 #stanProc{min-width:3ch;text-align:right}
 @media(max-width:1023px){#stan{bottom:calc(var(--do) + 70px)}}
+@media(max-width:679px){#stan{top:calc(var(--go) + 14px);bottom:auto;left:8px}}
 /* K09: opis obsługi pod „?”, tryb konstruktora jako mały przycisk w stopce, ostrzeżenia pod swoim suwakiem */
 .sdol{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px}.stopka>.sdol:first-child{margin-top:0}
 .szklo .pomoc{width:24px;height:24px;flex:none;border-radius:50%;border:1px solid var(--line);background:none;color:var(--mut);font-size:12px;font-weight:600;padding:0;line-height:1;opacity:.8}.pomoc:hover,.pomoc[aria-expanded=true]{background:var(--fill);opacity:1}

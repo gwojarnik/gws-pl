@@ -465,6 +465,9 @@ bool scena(vec3 ro,vec3 rd,float tm,bool cien,out Hit h){
   h.t=tm;h.id=0;float t;vec3 n;
   vec3 o=toL(ro),d=dL(rd);d+=vec3(equal(d,vec3(0.)))*1e-7;vec3 iv=1./d;float a,b;
   vec3 g0=vec3(-uWB,0.,ZF),g1=vec3(uWB,uT+uDC,uHB);if(uGr)g0.y=uGa.y;
+#ifndef ZWROTNICA
+  g1.y=uT+uDC+28.;
+#endif
   bool wyj=false;                          // promień wyszedł z głośnika, więc deska i skrzynka go nie zasłaniają
   if(slab(o,iv,g0,g1,a,b,n)&&a<h.t){
     // start z wnętrza głośnika lub tunelu

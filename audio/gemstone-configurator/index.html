@@ -16,14 +16,14 @@ button,input{font:inherit;color:inherit}button{cursor:pointer}
 </style></head><body>
 <style>
 html{background:#bdb5ab}
-#start{position:fixed;inset:0;z-index:60;background:#bdb5ab center/cover;transition:opacity .45s}
+#start{position:fixed;inset:0;z-index:60;background:#bdb5ab center/cover;transition:opacity .28s ease-out}
 @media(max-width:899px){#start{background-position:35% center!important}}
 #startKarta{position:absolute;left:50%;bottom:max(24px,7vh);translate:-50%;width:min(400px,calc(100% - 32px));padding:18px 22px 20px;border-radius:16px;background:#1b1917eb;color:#f2eeea;box-shadow:0 10px 34px #0004}
 @media(min-width:900px){#startKarta{left:auto;right:24px;translate:none;width:min(400px,36vw)}}
 #startKarta strong{display:block;font-size:19px;line-height:1.2;font-weight:600}#startKarta p{margin:0}
 #startWiersz{display:flex;justify-content:space-between;gap:16px;margin:10px 0 9px!important;font-variant-numeric:tabular-nums}#startProc{font-weight:600}
-#startKarta i{display:block;height:6px;border-radius:3px;background:#ffffff2e;overflow:hidden}#pasek{display:block;height:100%;width:100%;border-radius:3px;background:#dba26b;transform-origin:left;transform:scaleX(.02);transition:transform .25s linear}
-#startDopisek{font-size:13px;color:#d3cac1;margin-top:10px!important}
+#startKarta i{position:relative;display:block;height:6px;border-radius:3px;background:#ffffff2e;overflow:hidden}#pasek{position:relative;display:block;height:100%;width:100%;border-radius:3px;background:#dba26b;transform-origin:left;transform:scaleX(.02);transition:transform .35s cubic-bezier(.2,.7,.2,1);overflow:hidden}#pasek::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,#ffffff70,transparent);transform:translateX(-100%);animation:pasekFala 1.35s ease-in-out infinite}@keyframes pasekFala{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}#start.gotowe #pasek::after,#start.blad #pasek::after{animation:none;opacity:0}
+#startDopisek{font-size:13px;color:#d3cac1;margin-top:10px!important;font-variant-numeric:tabular-nums}
 #start.blad{display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto;pointer-events:auto!important;background:#181512f2!important;opacity:1!important;transition:none!important;z-index:100!important}
 #start.blad #startKarta{position:static;translate:none;width:min(640px,100%);max-height:calc(100dvh - 32px);overflow:auto;padding:20px 22px;border:1px solid #ffffff26;font-size:14px;line-height:1.45}
 #start.blad #startWiersz{margin:10px 0 12px!important;display:block}
@@ -50,21 +50,33 @@ const klucz=()=>ls('gws-konfigurator-1')+'|'+ls('gws-konfigurator-konstrukcja-1'
 let st={};try{st=JSON.parse(ls('gws-konfigurator-1'))??{}}catch{}
 let zd=null;try{zd=JSON.parse(ls('gws-podglad-1'));if(zd&&zd.k!==klucz())zd=null}catch{}
 const tlo=zd?zd.obraz:!ls('gws-konfigurator-1')||ls('gws-bez-zmian')==='1'?'start.jpg':'';if(tlo)$('start').style.backgroundImage=`url(${tlo})`;
-const zdjecie=tlo&&!zd?Promise.race([new Promise(r=>{const i=new Image;i.onload=i.onerror=r;i.src=tlo}),new Promise(r=>setTimeout(r,900))]):0;   // małe zdjęcie idzie pierwsze, potem tekstury
+const zdjecie=tlo&&!zd?new Promise(r=>{const i=new Image;i.onload=i.onerror=r;i.src=tlo}):0;
 if(st.tlo==='odsluch')Object.assign(PLIKI,POKOJ);
-const razem=Object.values(PLIKI).reduce((a,b)=>a+b),mb=x=>(x/1e6).toFixed(1).replace('.',',');let bajty=0,tG=0,koniec=false,widac=.02;const t0=performance.now(),ileG=Math.min(2e4,Math.max(600,+ls('gws-czas-grafiki')||3500));
-const pobierz=async(f,ile)=>{await zdjecie;const o=await fetch(`tex/${f}.jpg`);if(!o.ok)throw Error(o.status);let mam=0;const dod=n=>{n=Math.min(n,ile-mam);mam+=n;bajty+=n};
+const razem=Object.values(PLIKI).reduce((a,b)=>a+b),mb=x=>(x/1e6).toFixed(1).replace('.',',');let bajty=0,tG=0,koniec=false,widac=.02,cel=.02,opisKroku='',shMam=0,shRazem=0,etapWaga=0;const t0=performance.now(),ileG=Math.min(2e4,Math.max(600,+ls('gws-czas-grafiki')||4000));
+const pobierz=async(f,ile)=>{const o=await fetch(`tex/${f}.jpg`);if(!o.ok)throw Error(o.status);let mam=0;const dod=n=>{n=Math.min(n,ile-mam);mam+=n;bajty+=n};
   if(!o.body?.getReader){const b=await o.blob();dod(ile);return b}const r=o.body.getReader(),cz=[];for(;;){const{done,value}=await r.read();if(done)break;cz.push(value);dod(value.length)}dod(ile);return new Blob(cz,{type:'image/jpeg'})};
 const pliki={};for(const f in PLIKI){pliki[f]=pobierz(f,PLIKI[f]);pliki[f].catch(()=>{})}
-const rysuj=()=>{if(koniec)return;const t=performance.now(),b=bajty/razem;if(b>=1&&!tG)tG=t;const g=tG?1-Math.exp(-2*(t-tG)/ileG):0;widac=Math.max(widac,.02+.70*b+.27*g);
-  $('pasek').style.transform=`scaleX(${widac})`;$('startProc').textContent=Math.round(widac*100)+'%';$('startTekst').textContent=b<1?`Pobieram materiały: ${mb(bajty)} z ${mb(razem)} MB`:'Przygotowuję obraz 3D';if(t-t0>2500&&!zd)$('startDopisek').hidden=false};
+const rysuj=()=>{if(koniec)return;const t=performance.now(),b=Math.min(1,bajty/razem),sek=Math.floor((t-t0)/1000);
+  if(b>=1&&!tG)tG=t;
+  const g=tG?1-Math.exp(-1.4*(t-tG)/ileG):0;
+  const baza=.02+.53*b+(shRazem?.34*(shMam/shRazem):0)+Math.max(etapWaga,tG&&!shRazem?.04*g:0);
+  const posuw=(shRazem&&shMam<shRazem)?.03*g:(tG&&b>=1?.04*g:0);
+  cel=Math.max(cel,Math.min(.97,baza+posuw));
+  widac=cel;
+  $('pasek').style.transform=`scaleX(${widac})`;$('startProc').textContent=Math.round(widac*100)+'%';
+  const tekst=b<1?`Pobieram materiały: ${mb(bajty)} z ${mb(razem)} MB`:opisKroku||(shRazem?`Kompiluję grafikę 3D (${shMam}/${shRazem})…`:'Przygotowuję obraz 3D…');
+  $('startTekst').textContent=tekst;
+  if(t-t0>2500){const dop=$('startDopisek');dop.hidden=false;dop.textContent=sek>=6?`Pierwsze otwarcie lub słabsza karta graficzna wymaga dłuższej kompilacji shaderów — trwa praca (${sek} s).`:'Pierwsze otwarcie trwa dłużej, następne będą szybsze.'}};
 const zegar=setInterval(rysuj,120);rysuj();
 let tUkryj=0;
-window.start={pliki,klucz,gotowe(ostre){if(koniec||window.__bladZgloszony)return;koniec=true;clearInterval(zegar);try{localStorage.setItem('gws-czas-grafiki',Math.round(performance.now()-tG))}catch{}
-  $('pasek').style.transform='none';$('startProc').textContent='100%';const s=$('start'),m=document.querySelector('main'),z=$('zdjecieStart');
+window.start={pliki,klucz,
+  etap(tekst,waga=0){if(koniec||window.__bladZgloszony)return;opisKroku=tekst;etapWaga=Math.max(etapWaga,waga);rysuj()},
+  shader(got,all){if(koniec||window.__bladZgloszony)return;shMam=got;shRazem=all;opisKroku=got<all?`Kompiluję grafikę 3D (${got}/${all})…`:'Składam pierwszą klatkę…';rysuj()},
+  gotowe(ostre){if(koniec||window.__bladZgloszony)return;koniec=true;clearInterval(zegar);try{if(tG)localStorage.setItem('gws-czas-grafiki',Math.round(performance.now()-tG))}catch{}
+  $('pasek').style.transform='none';$('startProc').textContent='100%';const s=$('start'),m=document.querySelector('main'),z=$('zdjecieStart');s.classList.add('gotowe');
   // gdy zdjęcie pasuje co do piksela, zostaje jeszcze chwilę pod panelem, aż obraz 3D się wyostrzy
   if(zd&&Math.abs(zd.w-m.clientWidth)<3&&Math.abs(zd.h-m.clientHeight)<3){z.src=zd.obraz;z.hidden=false;const t=performance.now(),zdejmij=()=>{z.style.opacity=0;setTimeout(()=>{z.hidden=true},420);clearInterval(c);for(const e of['pointerdown','wheel','keydown'])removeEventListener(e,zdejmij,true)},c=setInterval(()=>{if(ostre()||performance.now()-t>3500)zdejmij()},80);for(const e of['pointerdown','wheel','keydown'])addEventListener(e,zdejmij,true)}
-  s.style.opacity=0;s.style.pointerEvents='none';tUkryj=setTimeout(()=>{if(!window.__bladZgloszony&&!s.classList.contains('blad'))s.style.display='none'},480);for(const f in pliki)delete pliki[f]},
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{if(window.__bladZgloszony||s.classList.contains('blad'))return;s.style.opacity=0;s.style.pointerEvents='none';tUkryj=setTimeout(()=>{if(!window.__bladZgloszony&&!s.classList.contains('blad'))s.style.display='none'},320)}));for(const f in pliki)delete pliki[f]},
   zatrzymaj(){koniec=true;clearInterval(zegar);clearTimeout(tUkryj)}};
 // Awaryjny komunikat, gdyby nie załadował się app.js lub three.js (np. stary Android / brak importmap / błąd sieci CDN).
 const pokazAwaryjnie=(tytul,szczegol)=>{

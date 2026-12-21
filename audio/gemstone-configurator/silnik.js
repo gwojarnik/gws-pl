@@ -295,7 +295,8 @@ export class Silnik {
     this.obrazy = {}; const pusta = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); pusta.needsUpdate = true; U.tKam.value = U.tArk.value = U.tProsty.value = pusta;
     const jeden = async (u, f) => { const t = await this.tekstura(f); U[u].value = t; this.obrazy[f] = t.image; };
     const listaProg = [[this.mT, 'trace(0)'], [this.mG, 'plan(0)'], [this.mH, 'pamiec'], [this.mF, 'filtr'], [this.mZ, 'zloz'], [this.mA, 'wygladz'], [this.mW, 'wywolaj'], [this.mP, 'pokaz'], ...(this.uAdaptive ? [[this.mAp, 'adaptPrzed'], [this.mAj, 'adaptJas'], [this.mAz, 'adaptZnacz'], [this.mAs, 'adaptStat']] : [])];
-    const programy = Promise.all(listaProg.map(([m, naz]) => this.program(m, naz)));
+    let gotP = 0; window.start?.shader?.(0, listaProg.length);
+    const programy = Promise.all(listaProg.map(([m, naz]) => this.program(m, naz).then(() => window.start?.shader?.(++gotP, listaProg.length))));
     this.prosty = jeden('tProsty', 'prosty').then(() => { if (this.s) { this.klucz = null; this.zestawy.still.grupy = null; this.ustaw(this.chce); } });   // nowa tekstura: zdjęcie liczy się całe   // słoje proste są potrzebne tylko w części fornirów i wnętrz, więc zwykle dochodzą później
     this.prosty.catch(() => {}); await Promise.all([programy, ...Object.entries(L).map(x => jeden(...x)), czekajNaProsty && this.prosty]);
   }
@@ -313,7 +314,9 @@ export class Silnik {
     const siatka = new THREE.Mesh(this.plat.geometry, m), sc = new THREE.Scene(); siatka.frustumCulled = false; sc.add(siatka);
     // W Safari/WebKit compileAsync bez scheduler.yield() potrafi zawisnąć > 2,5 s na rAF; na WebKit i dla małych shaderów kompilujemy wprost.
     const ua = globalThis.navigator?.userAgent ?? '', safari = /AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg/.test(ua);
-    if (safari || (m.fragmentShader?.length ?? 0) < 8000) { this.r.compile(sc, this.orto); sprawdzProgram(); return Promise.resolve(); }
+    const maly = (m.fragmentShader?.length ?? 0) < 8000;
+    if (maly) { this.r.compile(sc, this.orto); sprawdzProgram(); return Promise.resolve(); }
+    if (safari) return new Promise((ok, zle) => setTimeout(() => { try { this.r.compile(sc, this.orto); sprawdzProgram(); ok(); } catch (e) { zle(e); } }, 0));
     return Promise.race([
       this.r.compileAsync(sc, this.orto).then(sprawdzProgram),
       new Promise((ok, zle) => setTimeout(() => {
@@ -411,10 +414,10 @@ export class Silnik {
   rozmiar(w, h, dpr, dol = 0) {     // dol: wysokość paska zasłaniającego dół kadru
     this.zas = dol / h; this.wym = [w, h, dpr]; this.przelicz(); this.ruszono();
   }
-  // limit pikseli bufora: 2,6 Mpx, na ekranach DPR >= 2 najpierw 1,5 Mpx, a na Androidzie 0,75 Mpx (bezpieczniej dla pamięci GPU)
+  // limit pikseli bufora: 2,6 Mpx, na ekranach DPR >= 2 najpierw 1,5 Mpx, na Androidzie 0,75 Mpx (lub 0,55 Mpx przy RAM <= 4 GB)
   limit() {
     if (this.jakosc === 'wysoka') return 2.6e6;
-    if (this.jestAndroid) return 0.75e6;
+    if (this.jestAndroid) { const ram = globalThis.navigator?.deviceMemory; return ram && ram <= 4 ? 0.55e6 : 0.75e6; }
     return !this.wym || this.wym[2] < 2 || this.szybkie[this.s?.tlo] ? 2.6e6 : 1.5e6;
   }
   przelicz() {
@@ -477,7 +480,7 @@ export class Silnik {
   // jedna porcja wycinków: przebiegi zdjęcia odtwarzane w prostokątach z tym samym uStart, uSpp i wagą, więc ziarno losowania i waga próbek
   // zgadzają się z resztą bufora; trwający przebieg (wiersze 0..y) też jest powtarzany. Test nożyc wyłączany zawsze, także po wyjątku.
   krokWycinka() {
-    const S = this.zestawy.still, W = this.wycinek, P = S.przebiegi, u = this.mT.uniforms, budzet = 30e6 / (this.koszt || 12), t = performance.now(), ad = this.adaptuje(S); let zrob = 0;
+    const S = this.zestawy.still, W = this.wycinek, P = S.przebiegi, u = this.mT.uniforms, bLim = this.jestAndroid ? (u.uZw.value ? 7e6 : 9e6) : 30e6, budzet = bLim / (this.koszt || 12), t = performance.now(), ad = this.adaptuje(S); let zrob = 0;
     try {
       if (ad && !W.czyste) { for (const r of W.prost) this.czyscAdapt(S, r); W.czyste = true; }   // adaptacja w prostokątach od nowa, razem z przebiegami
       while (W.k <= P.length && zrob < budzet) {
@@ -520,11 +523,11 @@ export class Silnik {
       if (gl.getError() === gl.OUT_OF_MEMORY) { this.domkWl = false; this.domkBlad = 'brak pamięci karty graficznej na drugi bufor'; console.warn('drugi bufor wyłączony:', this.domkBlad); this.doRuchu(); return; }
     }
     this.kamera(F.w, F.h); D.klatki++;
-    const budzet = BUDZET_DOMK * 1e6 / (this.koszt || 12), cala = F.w * F.h; let zrob = 0;
+    const bD = this.jestAndroid ? Math.min(BUDZET_DOMK, 8) : BUDZET_DOMK, bLim = this.jestAndroid ? 9e6 : 30e6, budzet = bD * 1e6 / (this.koszt || 12), cala = F.w * F.h; let zrob = 0;
     while (zrob < budzet) {
       let start, spp;
       if (D.przebiegi) { if (D.k >= D.przebiegi.length) break; [start, spp] = D.przebiegi[D.k]; }
-      else { if (!D.y && (D.n >= D.cel || D.n >= 10 && performance.now() - D.t0 > 2500)) break; start = D.n; spp = D.y ? D.spp : D.spp = Math.max(1, Math.min(this.adaptuje(F) && D.n >= N_MIN ? SPP_ADAPT : 4, Math.floor(30e6 / (this.koszt || 12) / cala))); }
+      else { if (!D.y && (D.n >= D.cel || D.n >= 10 && performance.now() - D.t0 > 2500)) break; start = D.n; spp = D.y ? D.spp : D.spp = Math.max(1, Math.min(this.adaptuje(F) && D.n >= N_MIN ? SPP_ADAPT : 4, Math.floor(bLim / (this.koszt || 12) / cala))); }
       const y1 = Math.min(F.h, D.y + Math.max(8, Math.ceil((budzet - zrob) / spp / F.w)));
       this.probki(F, start, spp, spp / (start + spp), D.y, y1, D.k); zrob += F.w * (y1 - D.y) * spp; D.porcje++; D.y = y1;
       if (y1 === F.h) { D.y = 0; F.przebiegi.push([start, spp]); D.n = start + spp; D.k++; }
@@ -745,8 +748,9 @@ export class Silnik {
       if (this.gl.getError() === this.gl.OUT_OF_MEMORY) throw new Error(`Brak pamięci GPU (OUT_OF_MEMORY) dla obrazu ${w} × ${h} px.`);
       this.kamera(w, h, widok, 0, 0, 0, 0);
       this.czysc(z); z.adapt = false;   // czyste, równomierne śledzenie ścieżek bez artefaktów adaptacji
-      const krokBaz = this.mT.uniforms.uTlo.value === 2 ? (android ? 2 : 4) : (android ? 4 : 8);
-      const budzet = android ? 8e6 : 28e6, minPas = android ? 8 : 16, pauzaMs = android ? 16 : 25;
+      const zw = this.mT.uniforms.uZw.value === 1;
+      const krokBaz = this.mT.uniforms.uTlo.value === 2 || zw ? (android ? 2 : 4) : (android ? 4 : 8);
+      const budzet = android ? (zw ? 6e6 : 8e6) : 28e6, minPas = android ? 8 : 16, pauzaMs = android ? 16 : 25;
       let tTick = performance.now();
       for (let i = 0; i < n;) {
         const krok = Math.min(krokBaz, n - i), waga = krok / (i + krok);
