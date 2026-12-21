@@ -296,10 +296,15 @@ export class Silnik {
     const jeden = async (u, f) => { const t = await this.tekstura(f); U[u].value = t; this.obrazy[f] = t.image; };
     const listaProg = [[this.mT, 'trace(0)'], [this.mG, 'plan(0)'], [this.mH, 'pamiec'], [this.mF, 'filtr'], [this.mZ, 'zloz'], [this.mA, 'wygladz'], [this.mW, 'wywolaj'], [this.mP, 'pokaz'], ...(this.uAdaptive ? [[this.mAp, 'adaptPrzed'], [this.mAj, 'adaptJas'], [this.mAz, 'adaptZnacz'], [this.mAs, 'adaptStat']] : [])];
     let gotP = 0; window.start?.shader?.(0, listaProg.length);
-    // Na Androidzie kompilujemy shadery po kolei, żeby uniknąć skoku RAM (EGL_BAD_ALLOC / OOM kill na GPU Mali).
-    const programy = this.jestAndroid
-      ? (async () => { for (const [m, naz] of listaProg) { await this.program(m, naz); window.start?.shader?.(++gotP, listaProg.length); await new Promise(r => setTimeout(r)); } })()
-      : Promise.all(listaProg.map(([m, naz]) => this.program(m, naz).then(() => window.start?.shader?.(++gotP, listaProg.length))));
+    // Na Androidzie najpierw kompilujemy shadery po kolei przy pustym VRAM, a dopiero potem wgrywamy tekstury (ochrona przed EGL_BAD_ALLOC / OOM kill na Mali-G68).
+    if (this.jestAndroid) {
+      for (const [m, naz] of listaProg) { await this.program(m, naz); window.start?.shader?.(++gotP, listaProg.length); await new Promise(r => setTimeout(r)); }
+      for (const x of Object.entries(L)) await jeden(...x);
+      this.prosty = jeden('tProsty', 'prosty').then(() => { if (this.s) { this.klucz = null; this.zestawy.still.grupy = null; this.ustaw(this.chce); } });
+      this.prosty.catch(() => {}); if (czekajNaProsty) await this.prosty;
+      return;
+    }
+    const programy = Promise.all(listaProg.map(([m, naz]) => this.program(m, naz).then(() => window.start?.shader?.(++gotP, listaProg.length))));
     this.prosty = jeden('tProsty', 'prosty').then(() => { if (this.s) { this.klucz = null; this.zestawy.still.grupy = null; this.ustaw(this.chce); } });   // nowa tekstura: zdjęcie liczy się całe   // słoje proste są potrzebne tylko w części fornirów i wnętrz, więc zwykle dochodzą później
     this.prosty.catch(() => {}); await Promise.all([programy, ...Object.entries(L).map(x => jeden(...x)), czekajNaProsty && this.prosty]);
   }
@@ -329,9 +334,9 @@ export class Silnik {
       }, 2500))
     ]);
   }
-  // wariant programu dla (wn: pokój odsłuchowy, zw: odsłonięta zwrotnica w podstawie) — ładowany leniwie przy pierwszym wyborze
+  // wariant programu dla (wn: 0=studio, 1=odsłuch, 2=salon; zw: 0=ukryta, 1=odsłonięta zwrotnica w podstawie) — ładowany leniwie przy pierwszym wyborze
   async wariantProg(wn, zw) {
-    const idx = wn + zw * 2;
+    const idx = wn + zw * 3;
     if (this.programy[idx]) return this.programy[idx];
     this.wProg ??= {};
     return this.wProg[idx] ??= (async () => {
@@ -339,7 +344,8 @@ export class Silnik {
       const T = this.M(trace(wn, zw), {}, {blending: a.blending, blendSrc: a.blendSrc, blendDst: a.blendDst, blendEquation: a.blendEquation, transparent: true});
       const G = this.M(plan(wn, zw), {});
       T.uniforms = a.uniforms; G.uniforms = b.uniforms;
-      await Promise.all([this.program(T, `trace(${wn},${zw})`), this.program(G, `plan(${wn},${zw})`)]);
+      if (this.jestAndroid) { await this.program(T, `trace(${wn},${zw})`); await new Promise(r => setTimeout(r)); await this.program(G, `plan(${wn},${zw})`); }
+      else await Promise.all([this.program(T, `trace(${wn},${zw})`), this.program(G, `plan(${wn},${zw})`)]);
       this.programy[idx] = [T, G]; this.pomin = Math.max(this.pomin, 5);
       return this.programy[idx];
     })().catch(e => { delete this.wProg[idx]; throw e; });
@@ -352,16 +358,18 @@ export class Silnik {
     })().catch(e => { this.wWnetrze = null; throw e; });
   }
   ustaw(s) {                            // stan konfiguratora -> materiały
-    s.fornirF ??= s.fornir; this.chce = s; const u = this.mT.uniforms, gotF = f => !f.ark || !!this.arkusze[f.ark], wnC = PLAN[s.tlo].wn ? 1 : 0, zwC = s.zwrotnica === 'podstawa' ? 1 : 0, idxC = wnC + zwC * 2;
-    const brak = [!gotF(s.fornir) && this.arkusz(s.fornir.ark), s.front === 'fornir' && !gotF(s.fornirF) && this.arkusz(s.fornirF.ark), s.front === 'kamien' && s.kamien && !this.kamienie[s.kamien]?.image && this.kamien(s.kamien), wnC && !this.programy[1] && this.wnetrze(), (!wnC || this.programy[1]) && !this.programy[idxC] && this.wariantProg(wnC, zwC)].filter(Boolean);
-    const pelny = s; if (brak.length) { Promise.all(brak).then(() => { if (this.chce === pelny) this.ustaw(pelny); }, e => console.error(e)); if (this.s) s = {...s, tlo: wnC && !this.programy[1] ? this.s.tlo : s.tlo, zwrotnica: !this.programy[idxC] && !this.programy[zwC * 2] ? this.s.zwrotnica : s.zwrotnica, fornir: gotF(s.fornir) ? s.fornir : this.s.fornir, fornirF: gotF(s.fornirF) ? s.fornirF : this.s.fornirF, ...(s.front === 'kamien' && !this.kamienie[s.kamien]?.image ? {front: this.s.front, kamien: this.s.kamien, polyskF: this.s.polyskF} : {})}; }
+    s.fornirF ??= s.fornir; this.chce = s; const u = this.mT.uniforms, gotF = f => !f.ark || !!this.arkusze[f.ark], pC = PLAN[s.tlo], wnC = pC.wn ? 1 : pC.tlo === 2 ? 2 : 0, zwC = s.zwrotnica === 'podstawa' ? 1 : 0, idxC = wnC + zwC * 3;
+    const brak = [!gotF(s.fornir) && this.arkusz(s.fornir.ark), s.front === 'fornir' && !gotF(s.fornirF) && this.arkusz(s.fornirF.ark), s.front === 'kamien' && s.kamien && !this.kamienie[s.kamien]?.image && this.kamien(s.kamien), wnC === 1 && !this.programy[1] && this.wnetrze(), (wnC !== 1 || this.programy[1]) && !this.programy[idxC] && this.wariantProg(wnC, zwC)].filter(Boolean);
+    const pelny = s; if (brak.length) { Promise.all(brak).then(() => { if (this.chce === pelny) this.ustaw(pelny); }, e => console.error(e)); if (this.s) s = {...s, tlo: wnC && !this.programy[idxC] && !this.programy[wnC] ? this.s.tlo : s.tlo, zwrotnica: !this.programy[idxC] && !this.programy[zwC * 3] ? this.s.zwrotnica : s.zwrotnica, fornir: gotF(s.fornir) ? s.fornir : this.s.fornir, fornirF: gotF(s.fornirF) ? s.fornirF : this.s.fornirF, ...(s.front === 'kamien' && !this.kamienie[s.kamien]?.image ? {front: this.s.front, kamien: this.s.kamien, polyskF: this.s.polyskF} : {})}; }
     if (s.front === 'kamien' && this.kamienie[s.kamien]?.image) u.tKam.value = this.kamienie[s.kamien]; if (s.fornir.ark && this.arkusze[s.fornir.ark]?.image) u.tArk.value = this.arkusze[s.fornir.ark];
     if (s.front === 'fornir' && s.fornirF.ark && this.arkusze[s.fornirF.ark]?.image) u.tKam.value = this.arkusze[s.fornirF.ark];
     const grupy = grupyZmian(s), klucz = Object.values(grupy).join('|'); this.grupy = grupy;
     if (klucz !== this.klucz) { const t = performance.now(); this.odstepZmian = t - (this.tZmiany ?? -1e9); this.tZmiany = t; this.klucz = klucz; this.zmiana = true; }   // klucz zmian = złożenie kluczy grup
     const nz = NOZKI[s.nozki] ?? 0, nh = nz ? s.wysNozek : 3; u.uNo.value = nz; u.uNh.value = nh; u.uNcz.value = s.nozkiKolor === 'czarne'; u.uZw.value = s.zwrotnica === 'podstawa' ? 1 : 0; u.uPcb.value = {mleczna: 0, czarna: 1, zielona: 2}[s.plytkaZw] ?? 0; u.uTf.value = {len: 0, plecionka: 1, jodelka: 2, koszyk: 3, melanz: 4}[s.fakturaMaski] ?? 0; styk.z = -nh - (PLAN[s.tlo].wn && nz ? 3 : 0);   // podłoga obniża się o wysokość nóżek
-    const f = s.fornir, p = PLAN[s.tlo], wnA = p.wn && this.programy[1] ? 1 : 0, zwA = s.zwrotnica === 'podstawa' ? 1 : 0;
-    [this.mT, this.mG] = this.programy[wnA + zwA * 2] ?? this.programy[wnA]; moc = p.tlo === 2 ? .25 : 1;
+    const f = s.fornir, p = PLAN[s.tlo], wnC2 = p.wn ? 1 : p.tlo === 2 ? 2 : 0, zwA = s.zwrotnica === 'podstawa' ? 1 : 0;
+    const para = this.programy[wnC2 + zwA * 3] ?? this.programy[wnC2] ?? this.programy[zwA * 3] ?? this.programy[0];
+    const wnA = this.programy[wnC2 + zwA * 3] || this.programy[wnC2] ? wnC2 : 0;
+    [this.mT, this.mG] = para; moc = p.tlo === 2 && wnA === 2 ? .25 : 1;
     if (this.mT !== this.mTbyl || s.tlo !== this.tloByl) { this.mTbyl = this.mT; this.tloByl = s.tlo; this.pomin = Math.max(this.pomin, 5); if (zwA) this.koszt = Math.max(this.koszt || 40, 120); }   // wyższy koszt startowy dla zwrotnicy chroni przed watchdogiem GPU w pierwszym przebiegu
     const b = f.wzorzec ? vS : wS; u.uJ.value = b(f.jasny); u.uS.value = b(f.sredni); u.uC.value = b(f.ciemny);
     u.uKon.value = f.kontrast; u.uPor.value = f.pory ?? 1; u.uSmu.value = f.smugi ?? 1; u.uCut.value = f.ark ? 2 : f.prosty ? 1 : 0;

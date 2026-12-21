@@ -9,7 +9,7 @@ vec3 nor(vec2 o){vec3 n=vec3(o,1.-abs(o.x)-abs(o.y));if(n.z<0.)n.xy=(1.-abs(n.yx
 
 export const vert = `precision highp float;in vec3 position;void main(){gl_Position=vec4(position.xy,0.,1.);}`;
 
-const wspolne = (wn, zw = 0) => head + (wn ? '\n#define ODSLUCH\n' : '') + (zw ? '\n#define ZWROTNICA\n' : '') + `
+const wspolne = (wn, zw = 0) => head + (wn === 1 ? '\n#define ODSLUCH\n' : wn === 2 ? '\n#define SALON\n' : '') + (zw ? '\n#define ZWROTNICA\n' : '') + `
 uniform vec2 uRes;uniform int uStart,uSpp,uMaxB;uniform float uJs;uniform vec2 uJl;uniform bool uBezEm;
 uniform vec3 uCam,uR,uU,uF;uniform float uTan,uLens,uFocus;uniform vec2 uDol;
 uniform vec2 uRot;                       // cos, sin obrotu kolumny
@@ -262,6 +262,7 @@ bool hZwrotnica(vec3 o,vec3 d,vec3 iv,bool cien,inout Hit h){
 // ---------- pokój: oś a w prawo wzdłuż ściany za kolumną, b od tej ściany ku widzowi, z w górę
 const vec2 GP=vec2(-775.,235.);          // oś talerza gramofonu
 bool gP=false;float gPix=.0006;            // pierwsze trafienie z aparatu: tylko wtedy liczymy wypukłość włosa dywanu
+#if defined(ODSLUCH) || defined(SALON)
 bool hKap(vec3 ro,vec3 rd,vec3 pa,vec3 pb,float r,float tm,out float t,out vec3 n){
   vec3 ba=pb-pa;float ll=length(ba);if(ll<1e-4)return hKula(ro,rd,pa,r,tm,t,n);
   vec3 u=ba/ll;float ts=max(0.,dot(.5*(pa+pb)-ro,rd));vec3 ro2=ro+rd*ts,oa=ro2-pa;
@@ -275,6 +276,7 @@ bool hKap(vec3 ro,vec3 rd,vec3 pa,vec3 pb,float r,float tm,out float t,out vec3 
     if(db>=0.){float sb=-bb2-sqrt(db);if(ts+sb>0.&&sb<t0){t0=sb;hit=true;}}}
   t=ts+t0;if(!hit||t<=0.||t>=tm)return false;
   vec3 p=oa+rd*t0;n=(p-u*clamp(dot(p,u),0.,ll))/r;return true;}
+#endif
 #ifdef ODSLUCH
 // ---------- pokój odsłuchowy: dywan, szafka ze sprzętem i płytami, dyfuzor, panel pochłaniający, figowiec, len
 uniform sampler2D tDyw,tWn,tWz;uniform vec4 uLi[150],uKu[10];
@@ -425,7 +427,7 @@ bool pokoj(vec3 ro,vec3 rd,bool cien,inout Hit h){
   if(z){h.n=zP(h.n);h.p=ro+rd*h.t;}
   return z;}
 
-#else
+#elif defined(SALON)
 const vec3 PA=vec3(-3400.,0.,0.),PB=vec3(3000.,6800.,2750.);
 vec3 doP(vec3 p){p-=uStyk;return vec3(dot(p,uPrawo),-dot(p,uWglab),p.z);}
 vec3 kP(vec3 d){return vec3(dot(d,uPrawo),-dot(d,uWglab),d.z);}
@@ -459,7 +461,8 @@ bool pokoj(vec3 ro,vec3 rd,bool cien,inout Hit h){
       h.t=t;h.id=POKOJ;h.n=n;z=true;}}
   if(z){h.n=zP(h.n);h.p=ro+rd*h.t;}
   return z;}
-
+#else
+bool pokoj(vec3 ro,vec3 rd,bool cien,inout Hit h){return false;}
 #endif
 bool scena(vec3 ro,vec3 rd,float tm,bool cien,out Hit h){
   h.t=tm;h.id=0;float t;vec3 n;
@@ -626,7 +629,7 @@ void matPokoj(Hit h,float foot,bool det,inout Mat M){
       if(q.x<-.18*L||q.x>L||abs(q.y)>A.w*1.1)continue;float e=abs(q.z+N.w/L*q.x*q.x-.22/A.w*q.y*q.y);if(e<b){b=e;u=vec2(q.y/(2.*A.w*1.05)+.5,q.x/L);k=float(i);}}
     vec3 c=wyc(vec4(1400.,700.,512.,700.),u,f?200.:60.,foot,det);M.alb=f?c*mix(.8,1.3,h1(vec2(k,2.))):mix(c,vec3(.30,.36,.25),.7);M.r=f?.30:.6;M.f0=vec3(.04);if(u.y<.013)M.alb=f?vec3(.20,.25,.09):vec3(.22,.20,.13);}}
 
-#else
+#elif defined(SALON)
 void matPokoj(Hit h,float foot,bool det,inout Mat M){
   vec3 p=doP(h.p),n=kP(h.n);float l=det?max(log2(foot/.25)-.8,0.):4.5;
   const vec3 DJ=vec3(.77,.69,.58),DS=vec3(.66,.57,.46),DC=vec3(.38,.30,.22);
@@ -662,6 +665,8 @@ void matPokoj(Hit h,float foot,bool det,inout Mat M){
   else if(h.id==COKOL){M.alb=vec3(.01);M.r=.9;}
   else if(h.id==MISA){M.met=true;M.alb=vec3(0.);M.f0=vec3(.88,.62,.36);M.r=.13;}
   else if(h.id==STOLIK){if(p.z>321.&&p.z<350.){float c=textureLod(tPos,p.xy/900.,2.).b-.5;M.alb=vec3(.70,.69,.66)*(1.+.8*c);M.r=.12;M.f0=vec3(.05);}else{M.met=true;M.alb=vec3(0.);M.f0=vec3(.30,.27,.23);M.r=.3;}}}
+#else
+void matPokoj(Hit h,float foot,bool det,inout Mat M){}
 #endif
 // 5 faktur tkaniny akustycznej maskownicy: 0 len (tekstura), 1 plecionka (bouclé/relief), 2 jodełka, 3 koszyk (retro cane), 4 melanż (wełna)
 float wzorMaski(vec2 p,int tf){
