@@ -159,7 +159,11 @@ function pokaz() {
     $(id).querySelector('label').setAttribute('aria-pressed', !jest); $(id).querySelector('input').value = stan[k]; }
   for (const [k, , , , , f] of WSZ) { const e = $(k), [a, b] = zakres(stan, k); e.min = a; e.max = b; e.value = stan[k]; e.style.setProperty('--p', (stan[k] - a) / (b - a || 1) * 100 + '%'); $('o-' + k).textContent = f(stan[k]); }
   $('razem').checked = stan.razem; $('nZapis').textContent = JSON.stringify(konstrukcja(stan)) === zapisane ? 'Konstrukcja zapisana' : 'Niezapisane zmiany konstrukcji'; $('cofnij').disabled = !hist.length; tarcza();
-  if (silnik && stan.tlo === 'odsluch' && !silnik.programy[1]) { $('nWn').textContent = 'wczytuję pokój…'; silnik.wnetrze().then(() => { $('nWn').textContent = ''; }, e => { console.error(e); const m = String(e?.message ?? e); $('nWn').textContent = 'nie udało się wczytać pokoju'; const t = $('toast'); if (t) { t.textContent = `Pokój odsłuchowy niedostępny na tym urządzeniu (${m.slice(0, 140)}).`; t.classList.add('jest'); setTimeout(() => t.classList.remove('jest'), 6500); } }); } else $('nWn').textContent = '';
+  if (silnik && stan.tlo === 'odsluch' && !silnik.programy[1]) {
+    if (!window.__wnT) { window.__wnT = performance.now(); window.__wnIv = setInterval(() => { const el = $('nWn'); if (!el || !window.__wnT) return; const s = Math.floor((performance.now() - window.__wnT) / 1000); el.textContent = s >= 3 ? `wczytuję pokój… (${s} s)` : 'wczytuję pokój…'; }, 500); }
+    $('nWn').textContent = 'wczytuję pokój…';
+    silnik.wnetrze().then(() => { clearInterval(window.__wnIv); window.__wnT = 0; $('nWn').textContent = ''; }, e => { clearInterval(window.__wnIv); window.__wnT = 0; console.error(e); const m = String(e?.message ?? e); $('nWn').textContent = 'nie udało się wczytać pokoju'; const t = $('toast'); if (t) { t.textContent = `Pokój odsłuchowy niedostępny na tym urządzeniu (${m.slice(0, 140)}).`; t.classList.add('jest'); setTimeout(() => t.classList.remove('jest'), 6500); } });
+  } else { clearInterval(window.__wnIv); window.__wnT = 0; $('nWn').textContent = ''; }
   if (silnik) { silnik.ustaw(doSilnika()); silnik.ruszono(); maskownica(); }
   try { localStorage.setItem(KLUCZ, JSON.stringify(bezKonstrukcji(stan))); localStorage.setItem('gws-bez-zmian', +(JSON.stringify(stan) === JSON.stringify({...BAZA}))); } catch {}
   dispatchEvent(new Event('stan'));

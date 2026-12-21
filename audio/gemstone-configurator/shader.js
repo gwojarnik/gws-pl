@@ -183,8 +183,6 @@ bool hRingZ(vec3 o,vec3 d,vec2 c,float ri,float ro,float za,float zb,float tm,ou
     if(i1>ta){t=i1;hn=vec3(-(o.xy+d.xy*t-c)/ri,0.);}
     else{t=ta;vec2 h=o.xy+d.xy*t-c;if(dot(h,h)<ri*ri)return false;hn=vec3(0.,0.,-sign(d.z));}}else return false;}
   if(t<=0.||t>=tm)return false;n=hn;return true;}
-bool hRingX(vec3 o,vec3 d,vec2 c,float ri,float ro,float xa,float xb,float tm,out float t,out vec3 n){bool z=hRingZ(o.yzx,d.yzx,c,ri,ro,xa,xb,tm,t,n);if(z)n=n.zxy;return z;}
-bool hRingY(vec3 o,vec3 d,vec2 c,float ri,float ro,float ya,float yb,float tm,out float t,out vec3 n){bool z=hRingZ(o.xzy,d.xzy,c,ri,ro,ya,yb,tm,t,n);if(z)n=n.xzy;return z;}
 #endif
 // Płyta akrylowa: tylko powierzchnia wejścia (bez ciemnych odbić wewnętrznych), zaokrąglone narożniki i otwory pod terminale.
 // Krystaliczna skrzynka akrylowa 5 mm (góra + oba boki + tył, bez ściany frontowej), zlicowana z podstawą.
@@ -196,73 +194,64 @@ bool hTylTerm(vec3 o,vec3 d,vec3 iv,inout Hit h){
   if(hBox(o,iv,vec3(-hwP,yB-.2,zC-18.),vec3(hwP,yB+2.2,zC+18.),h.t,t,n)){h.t=t;h.id=TERM_PL;h.n=n;z=true;}
   float y0=yB+2.2;
   for(int k=0;k<2;k++){vec2 c=vec2(k==0?-22.:22.,zC);
-    if(hCylY(o,d,c,7.95,y0,y0+3.6,h.t,t,n)){h.t=t;h.id=TERM;h.n=n;z=true;}
-    if(hCylY(o,d,c,7.4,y0+3.6,y0+6.8,h.t,t,n)){h.t=t;h.id=TERM;h.n=n;z=true;}
-    if(hCylY(o,d,c,6.0,y0+6.8,y0+8.8,h.t,t,n)){h.t=t;h.id=TERM;h.n=n;z=true;}
-    if(hCylY(o,d,c,7.3,y0+8.8,y0+24.,h.t,t,n)){h.t=t;h.id=TERM;h.n=n;z=true;}}
+    for(int j=0;j<4;j++){
+      float r=j==0?7.95:j==1?7.4:j==2?6.0:7.3;
+      float ya=j==0?y0:j==1?y0+3.6:j==2?y0+6.8:y0+8.8;
+      float yb=j==0?y0+3.6:j==1?y0+6.8:j==2?y0+8.8:y0+24.;
+      if(hCylY(o,d,c,r,ya,yb,h.t,t,n)){h.t=t;h.id=TERM;h.n=n;z=true;}}}
   return z;}
-// Odsłonięta zwrotnica 2-drożna LR4 z podziałem na strefy AABB (szybkie odrzucanie promieni: góra, dylatacja, LPF, środek, HPF).
+// Odsłonięta zwrotnica 2-drożna LR4 z podziałem na strefy AABB i zwiniętymi pętlami (mniejszy AST dla FXC/D3D11 i Mali).
 #ifdef ZWROTNICA
-bool hZwrotnica(vec3 o,vec3 d,vec3 iv,bool cien,inout Hit h){
+bool hZwrotnica(vec3 o,vec3 d,vec3 iv,inout Hit h){
   float hwZ=uWB-1.5,yF=uT+1.5,yR=uT+uDC-1.5,yM=.5*(yF+yR),yT=yR-22.,zPb=uB+6.0,zP=uB+8.8,zA=uB+47.,zB=uB+52.;
   float sx=hwZ/118.5,sy=(yR-yF)/307.,sk=min(sx,sy);
   vec2 zp=vec2(0.,yM);float a,b,t;vec3 n;bool z=false;
   if(!slab(o,iv,vec3(-hwZ,yF,uB),vec3(hwZ,yR,uB+76.),a,b,n)||a>h.t)return false;
-  #define ZW(I) {h.t=t;h.id=I;h.n=n;z=true;if(cien)return true;}
+  #define ZW(I) {h.t=t;h.id=I;h.n=n;z=true;}
   // Płytka PCB (1 mm luzu wewnątrz 5 mm ścianek akrylowych zlicowanych z podstawą)
   if(hBox(o,iv,vec3(-hwZ+4.5,yF+1.5,zPb),vec3(hwZ-4.5,yR-4.5,zP),h.t,t,n))ZW(ZW_PCB)
-  // Strefa 1: szczelina dylatacyjna 6 mm pod PCB (przewody OFC — pomijane dla cieni!)
-  if(!cien&&slab(o,iv,vec3(-hwZ,yF,uB),vec3(hwZ,yR,zPb+.5),a,b,n)&&a<h.t){
-    for(int k=0;k<4;k++){float xp=(k==0?48.:k==1?16.:k==2?-16.:-48.)*sx;
-      if(hCyl(o,d,vec2(xp,yF+15.),2.0,uB+3.0,zPb+.2,h.t,t,n))ZW(ZW_CAP)
-      if(hCylY(o,d,vec2(xp,uB+3.0),1.8,uT-.5,yF+15.,h.t,t,n))ZW(ZW_CAP)}
-    for(int k=0;k<2;k++){float xt=(k==0?-22.:22.);
-      if(hCyl(o,d,vec2(xt,yT),2.0,uB+3.2,zPb+.2,h.t,t,n))ZW(ZW_CAP)
-      if(hCylY(o,d,vec2(xt,uB+3.2),1.8,yT-36.,yT,h.t,t,n))ZW(ZW_CAP)}}
-  // Strefa 2: 4 narożne dystanse i śruby (dolne + górne + łby)
+  // Strefa 1: szczelina dylatacyjna 6 mm pod PCB (przewody OFC)
+  if(slab(o,iv,vec3(-hwZ,yF,uB),vec3(hwZ,yR,zPb+.5),a,b,n)&&a<h.t){
+    for(int k=0;k<6;k++){
+      float xk=k<4?(k==0?48.:k==1?16.:k==2?-16.:-48.)*sx:(k==4?-22.:22.);
+      float yk=k<4?yF+15.:yT,zk=k<4?uB+3.0:uB+3.2,ya=k<4?uT-.5:yT-36.;
+      if(hCyl(o,d,vec2(xk,yk),2.0,zk,zPb+.2,h.t,t,n))ZW(ZW_CAP)
+      if(hCylY(o,d,vec2(xk,zk),1.8,ya,yk,h.t,t,n))ZW(ZW_CAP)}}
+  // Strefa 2: 4 narożne dystanse i śruby (zwinięte do 1 wywołania hCyl)
   for(int k=0;k<4;k++){vec2 c=vec2((k&1)==0?-hwZ+11.:hwZ-11.,k<2?yF+11.:yR-11.);
-    if(hCyl(o,d,c,5.4,uB,zPb,h.t,t,n))ZW(ZW_MET)
-    if(hCyl(o,d,c,4.5,zP,zA,h.t,t,n))ZW(ZW_MET)
-    if(!cien&&hCyl(o,d,c,5.4,zB,zB+4.8,h.t,t,n))ZW(ZW_MET)
-    if(!cien&&hKula(o,d,vec3(c,zB+4.8),3.0,h.t,t,n))ZW(ZW_MET)}
-  // Strefa 3: symetryczne terminale wejściowe z tyłu podstawy (tylny wąski AABB)
+    for(int j=0;j<3;j++){
+      float r=j==1?4.5:5.4,za=j==0?uB:j==1?zP:zB,zb=j==0?zPb:j==1?zA:zB+4.8;
+      if(hCyl(o,d,c,r,za,zb,h.t,t,n))ZW(ZW_MET)}
+    if(hKula(o,d,vec3(c,zB+4.8),3.0,h.t,t,n))ZW(ZW_MET)}
+  // Strefa 3: symetryczne terminale wejściowe z tyłu podstawy (1 wywołanie hCyl)
   if(slab(o,iv,vec3(-34.,yT-10.,zP),vec3(34.,yT+10.,uB+76.),a,b,n)&&a<h.t){
     for(int k=0;k<2;k++){vec2 c=vec2(k==0?-22.:22.,yT);
-      if(hCyl(o,d,c,4.2,zP,uB+51.,h.t,t,n))ZW(ZW_MET)
-      if(hCyl(o,d,c,7.95,uB+51.,uB+54.6,h.t,t,n))ZW(TERM)
-      if(hCyl(o,d,c,7.4,uB+54.6,uB+57.8,h.t,t,n))ZW(TERM)
-      if(hCyl(o,d,c,6.0,uB+57.8,uB+59.8,h.t,t,n))ZW(TERM)
-      if(hCyl(o,d,c,7.3,uB+59.8,uB+75.,h.t,t,n))ZW(TERM)}}
-  // Strefa 4 (LEWA x>28: tor LPF — L1, L2, C1, C2)
-  if(slab(o,iv,vec3(28.*sx,yF,zP),vec3(hwZ,yR,zA),a,b,n)&&a<h.t){
-    vec2 cL1=zp+vec2(64.*sx,-76.*sy);
-    if(hRingZ(o,d,cL1,10.*sk,26.*sk,zP+1.4,zP+26.4*sk,h.t,t,n))ZW(ZW_COIL)
-    if(!cien&&hCyl(o,d,cL1,27.*sk,zP,zP+1.4,h.t,t,n))ZW(ZW_CAP)
-    vec2 cL2=zp+vec2(66.*sx,44.*sy);float rL2=16.5*sk,wL2=18.*sk;
-    if(hRingX(o,d,vec2(cL2.y,zP+2.0+rL2),6.2*sk,rL2,cL2.x-wL2*.5,cL2.x+wL2*.5,h.t,t,n))ZW(ZW_COIL)
-    if(!cien&&hBox(o,iv,vec3(cL2.x-wL2*.5-1.,cL2.y-rL2*.72,zP),vec3(cL2.x+wL2*.5+1.,cL2.y+rL2*.72,zP+3.2),h.t,t,n))ZW(ZW_CAP)
-    for(int ci=0;ci<2;ci++){
-      vec2 pC=zp+(ci==0?vec2(66.*sx,-18.*sy):vec2(64.*sx,96.*sy));
-      float rC=(ci==0?10.:8.5)*sk,lC=(ci==0?20.:16.)*sk;
-      if(hCylY(o,d,vec2(pC.x,zP+1.5+rC),rC,pC.y-lC,pC.y+lC,h.t,t,n))ZW(ZW_CAP)
-      if(!cien&&hCylY(o,d,vec2(pC.x,zP+1.5+rC),.95,pC.y-lC-4.5*sk,pC.y+lC+4.5*sk,h.t,t,n))ZW(ZW_MET)
-      if(!cien&&hCyl(o,d,vec2(pC.x,pC.y-lC-4.5*sk),.95,zP,zP+1.5+rC,h.t,t,n))ZW(ZW_MET)
-      if(!cien&&hCyl(o,d,vec2(pC.x,pC.y+lC+4.5*sk),.95,zP,zP+1.5+rC,h.t,t,n))ZW(ZW_MET)}}
-  // Strefa 5 (PRAWA x<-28: tor AMT HPF — L3, L4, C3, C4, Cb)
-  if(slab(o,iv,vec3(-hwZ,yF,zP),vec3(-28.*sx,yR,zA),a,b,n)&&a<h.t){
-    vec2 cL3=zp+vec2(-66.*sx,-14.*sy);float rL3=15.0*sk,wL3=15.*sk;
-    if(hRingY(o,d,vec2(cL3.x,zP+1.8+rL3),5.5*sk,rL3,cL3.y-wL3*.5,cL3.y+wL3*.5,h.t,t,n))ZW(ZW_COIL)
-    if(!cien&&hBox(o,iv,vec3(cL3.x-rL3*.72,cL3.y-wL3*.5-1.,zP),vec3(cL3.x+rL3*.72,cL3.y+wL3*.5+1.,zP+3.0),h.t,t,n))ZW(ZW_CAP)
-    vec2 cL4=zp+vec2(-68.*sx,94.*sy);
-    if(hRingZ(o,d,cL4,4.5*sk,12.5*sk,zP+1.2,zP+15.5*sk,h.t,t,n))ZW(ZW_COIL)
-    if(!cien&&hCyl(o,d,cL4,13.5*sk,zP,zP+1.2,h.t,t,n))ZW(ZW_CAP)
-    for(int ci=0;ci<3;ci++){
-      vec2 pC=zp+(ci==0?vec2(-64.*sx,-84.*sy):ci==1?vec2(-64.*sx,32.*sy):vec2(-38.*sx,-84.*sy));
-      float rC=(ci==0?11.:ci==2?4.8:8.5)*sk,lC=(ci==0?21.:ci==2?10.:16.)*sk,rl=(ci==2?.7:.95);
-      if(hCylY(o,d,vec2(pC.x,zP+1.5+rC),rC,pC.y-lC,pC.y+lC,h.t,t,n))ZW(ZW_CAP)
-      if(!cien&&hCylY(o,d,vec2(pC.x,zP+1.5+rC),rl,pC.y-lC-4.5*sk,pC.y+lC+4.5*sk,h.t,t,n))ZW(ZW_MET)
-      if(!cien&&hCyl(o,d,vec2(pC.x,pC.y-lC-4.5*sk),rl,zP,zP+1.5+rC,h.t,t,n))ZW(ZW_MET)
-      if(!cien&&hCyl(o,d,vec2(pC.x,pC.y+lC+4.5*sk),rl,zP,zP+1.5+rC,h.t,t,n))ZW(ZW_MET)}}
+      for(int j=0;j<5;j++){
+        float r=j==0?4.2:j==1?7.95:j==2?7.4:j==3?6.0:7.3;
+        float za=j==0?zP:j==1?uB+51.:j==2?uB+54.6:j==3?uB+57.8:uB+59.8;
+        float zb=j==0?uB+51.:j==1?uB+54.6:j==2?uB+57.8:j==3?uB+59.8:uB+75.;
+        if(hCyl(o,d,c,r,za,zb,h.t,t,n))ZW(j==0?ZW_MET:TERM)}}}
+  // Strefa 4+5: wszystkie 4 cewki L1..L4 przez 1 wspólne wywołanie hRingZ
+  for(int ci=0;ci<4;ci++){
+    vec3 ro=ci==1?o.yzx:ci==2?o.xzy:o,rd=ci==1?d.yzx:ci==2?d.xzy:d;
+    vec2 c2;float ri,ro2,za,zb;
+    if(ci==0){c2=zp+vec2(64.*sx,-76.*sy);ri=10.*sk;ro2=26.*sk;za=zP+1.4;zb=zP+26.4*sk;
+      if(hCyl(o,d,c2,27.*sk,zP,zP+1.4,h.t,t,n))ZW(ZW_CAP)}
+    else if(ci==1){vec2 p=zp+vec2(66.*sx,44.*sy);float rr=16.5*sk,ww=18.*sk;c2=vec2(p.y,zP+2.0+rr);ri=6.2*sk;ro2=rr;za=p.x-ww*.5;zb=p.x+ww*.5;
+      if(hBox(o,iv,vec3(za-1.,p.y-rr*.72,zP),vec3(zb+1.,p.y+rr*.72,zP+3.2),h.t,t,n))ZW(ZW_CAP)}
+    else if(ci==2){vec2 p=zp+vec2(-66.*sx,-14.*sy);float rr=15.0*sk,ww=15.*sk;c2=vec2(p.x,zP+1.8+rr);ri=5.5*sk;ro2=rr;za=p.y-ww*.5;zb=p.y+ww*.5;
+      if(hBox(o,iv,vec3(p.x-rr*.72,za-1.,zP),vec3(p.x+rr*.72,zb+1.,zP+3.0),h.t,t,n))ZW(ZW_CAP)}
+    else{c2=zp+vec2(-68.*sx,94.*sy);ri=4.5*sk;ro2=12.5*sk;za=zP+1.2;zb=zP+15.5*sk;
+      if(hCyl(o,d,c2,13.5*sk,zP,zP+1.2,h.t,t,n))ZW(ZW_CAP)}
+    if(hRingZ(ro,rd,c2,ri,ro2,za,zb,h.t,t,n)){n=ci==1?n.zxy:ci==2?n.xzy:n;ZW(ZW_COIL)}}
+  // Kondensatory C1, C2 (LPF) + C3, C4, Cb (HPF) — jedna pętla 5× zamiast 2 osobnych
+  for(int ci=0;ci<5;ci++){
+    vec2 pC=zp+(ci==0?vec2(66.*sx,-18.*sy):ci==1?vec2(64.*sx,96.*sy):ci==2?vec2(-64.*sx,-84.*sy):ci==3?vec2(-64.*sx,32.*sy):vec2(-38.*sx,-84.*sy));
+    float rC=(ci==0?10.:ci==2?11.:ci==4?4.8:8.5)*sk,lC=(ci==0?20.:ci==2?21.:ci==4?10.:16.)*sk,rl=ci==4?.7:.95;
+    for(int j=0;j<2;j++){
+      if(hCylY(o,d,vec2(pC.x,zP+1.5+rC),j==0?rC:rl,pC.y-lC-(j==0?0.:4.5*sk),pC.y+lC+(j==0?0.:4.5*sk),h.t,t,n))ZW(j==0?ZW_CAP:ZW_MET)}
+    for(int e=0;e<2;e++){
+      if(hCyl(o,d,vec2(pC.x,pC.y+(e==0?-1.:1.)*(lC+4.5*sk)),rl,zP,zP+1.5+rC,h.t,t,n))ZW(ZW_MET)}}
   // Strefa 6 (ŚRODEK |x|<36: Cz, Cn, Rz, R1, R2, Rn + piny wyjściowe)
   if(slab(o,iv,vec3(-36.*sx,yF,zP),vec3(36.*sx,yR-18.,zP+22.),a,b,n)&&a<h.t){
     for(int k=0;k<2;k++){vec2 pB=zp+(k==0?vec2(16.*sx,-78.*sy):vec2(-18.*sx,18.*sy));vec2 hb=(k==0?vec2(13.,7.5):vec2(12.,7.))*sk;
@@ -271,10 +260,9 @@ bool hZwrotnica(vec3 o,vec3 d,vec3 iv,bool cien,inout Hit h){
       vec2 pR=zp+(k==0?vec2(16.*sx,-34.*sy):k==1?vec2(-16.*sx,60.*sy):k==2?vec2(18.*sx,60.*sy):vec2(-18.*sx,96.*sy));
       float hl=(k==3?11.:13.)*sk,hw=(k==3?4.2:4.8)*sk,rh=(k==3?8.2:9.2)*sk;
       if(hBox(o,iv,vec3(pR.x-hl,pR.y-hw,zP+1.8),vec3(pR.x+hl,pR.y+hw,zP+1.8+rh),h.t,t,n))ZW(ZW_RES)
-      if(!cien&&hCylX(o,d,vec2(pR.y,zP+1.8+rh*.5),.82,pR.x-hl-3.5*sk,pR.x+hl+3.5*sk,h.t,t,n))ZW(ZW_MET)
-      if(!cien&&hCyl(o,d,vec2(pR.x-hl-3.5*sk,pR.y),.82,zP,zP+1.8+rh*.5,h.t,t,n))ZW(ZW_MET)
-      if(!cien&&hCyl(o,d,vec2(pR.x+hl+3.5*sk,pR.y),.82,zP,zP+1.8+rh*.5,h.t,t,n))ZW(ZW_MET)}}
-  if(!cien&&slab(o,iv,vec3(-54.*sx,yF+10.,zP),vec3(54.*sx,yF+20.,zP+6.),a,b,n)&&a<h.t){
+      if(hCylX(o,d,vec2(pR.y,zP+1.8+rh*.5),.82,pR.x-hl-3.5*sk,pR.x+hl+3.5*sk,h.t,t,n))ZW(ZW_MET)
+      for(int e=0;e<2;e++){if(hCyl(o,d,vec2(pR.x+(e==0?-1.:1.)*(hl+3.5*sk),pR.y),.82,zP,zP+1.8+rh*.5,h.t,t,n))ZW(ZW_MET)}}}
+  if(slab(o,iv,vec3(-54.*sx,yF+10.,zP),vec3(54.*sx,yF+20.,zP+6.),a,b,n)&&a<h.t){
     for(int k=0;k<4;k++){float xp=(k==0?48.:k==1?16.:k==2?-16.:-48.)*sx;if(hCyl(o,d,vec2(xp,yF+15.),2.6,zP,zP+5.5,h.t,t,n))ZW(ZW_MET)}}
   return z;}
 #endif
@@ -356,37 +344,38 @@ bool gramofon(vec3 o,vec3 d,vec3 iv,bool cien,inout Hit h){float t,a,b;vec3 n;bo
   if(hBox(o,iv,vec3(-975.,60.,575.),vec3(-525.,410.,620.),h.t,t,n))G(GRAM)
   if(hBox(o,iv,vec3(-973.5,61.5,620.),vec3(-526.5,408.5,625.),h.t,t,n))G(CZARNY)
   for(int k=0;k<4;k++){vec2 c=vec2((k&1)==0?-938.:-562.,k<2?97.:373.);if(hCyl(o,d,c,25.,565.,575.,h.t,t,n))G(CHROM)if(hCyl(o,d,c,21.,560.,565.,h.t,t,n))G(CZARNY)}
-  if(hCyl(o,d,GP,90.,625.,630.,h.t,t,n))G(CZARNY)
-  if(hCyl(o,d,GP,154.,630.,645.,h.t,t,n))G(TALERZ)
-  if(hCyl(o,d,GP,150.5,645.,648.,h.t,t,n))G(PLYTA)
-  if(hCyl(o,d,GP,3.6,648.,659.,h.t,t,n))G(CHROM)
+  for(int j=0;j<9;j++){
+    vec2 c=j<4?GP:j==4?vec2(-952.,386.):j==5?vec2(-928.,386.):j==6?vec2(-899.,381.):vec2(-947.,92.);
+    float r=j==0?90.:j==1?154.:j==2?150.5:j==3?3.6:j<6?8.5:j==6?10.:j==7?19.:9.;
+    float za=j==0?625.:j==1?630.:j==2?645.:j==3?648.:j==8?631.:625.;
+    float zb=j==0?630.:j==1?645.:j==2?648.:j==3?659.:j<6?630.:j==6?643.:j==7?631.:636.;
+    int id=j==0||j==6?CZARNY:j==1||j>=7?TALERZ:j==2?PLYTA:CHROM;
+    if(hCyl(o,d,c,r,za,zb,h.t,t,n))G(id)}
   if(hKula(o,d,vec3(GP,659.),3.6,h.t,t,n))G(CHROM)
-  // ramię z łożyskiem, przeciwwagą i główką
+  // ramię z łożyskiem, przeciwwagą i główką (zwinięte pętle = mniejszy AST dla FXC/D3D11)
   if(slab(o,iv,vec3(-690.,50.,625.),vec3(-526.,400.,700.),a,b,n)&&a<h.t){
-    if(hCyl(o,d,PV.xy,33.,625.,629.,h.t,t,n))G(CZARNY)
-    if(hCyl(o,d,PV.xy,25.,629.,634.,h.t,t,n))G(CHROM)
-    if(hCyl(o,d,PV.xy,12.5,634.,664.,h.t,t,n))G(CHROM)
-    if(hPud(o,d,PV,vec3(11.,15.,10.5),atan(RP.y,RP.x),h.t,t,n))G(CZARNY)
-    if(hWal(o,d,ram(0.,-19.,0.),ram(0.,19.,0.),6.5,h.t,t,n))G(CHROM)
+    for(int j=0;j<5;j++){
+      vec2 c=j<3?PV.xy:j==3?vec2(-541.,262.):vec2(-541.,150.);
+      float r=j==0?33.:j==1?25.:j==2?12.5:j==3?5.:7.;
+      float za=j==1?629.:j==2?634.:625.,zb=j==0?629.:j==1?634.:j==4?640.:664.;
+      if(hCyl(o,d,c,r,za,zb,h.t,t,n))G(j==0?CZARNY:CHROM)}
+    for(int j=0;j<4;j++){
+      vec3 cp=j==0?PV:j==1?ram(238.,2.,-7.2):j==2?ram(240.,2.6,-14.8):vec3(-541.,262.,669.);
+      vec3 wp=j==0?vec3(11.,15.,10.5):j==1?vec3(9.5,21.,1.5):j==2?vec3(8.,11.5,5.8):vec3(8.,4.,5.);
+      float kp=j==0?atan(RP.y,RP.x):j==3?0.:atan(RP.y,RP.x)+.26;
+      if(hPud(o,d,cp,wp,kp,h.t,t,n))G(j==2?WKL:CZARNY)}
+    for(int j=0;j<5;j++){
+      vec3 pa=j==0?ram(0.,-19.,0.):j==1?ram(207.,-4.65,-5.59):j==2?ram(-20.,0.,0.):j==3?ram(-28.5,0.,0.):ram(0.,0.,0.);
+      vec3 pb=j==0?ram(0.,19.,0.):j==1?ram(219.,-4.0,-5.91):j==2?ram(-27.,0.,0.):j==3?ram(-36.,0.,0.):ram(-32.,0.,0.);
+      float r=j==0?6.5:j==1?6.6:j==2?14.5:j==3?(PV.x<0.?17.5:0.):5.;
+      if(hWal(o,d,pa,pb,r,h.t,t,n))G(j==2?TALERZ:CHROM)}
     for(int k=0;k<10;k++){float u=k==0?0.:60.+17.*float(k-1),w=k==0?60.:u+17.;   // rurka wygięta w łagodne S (10 odcinków)
       if(hKap(o,d,ram(u,-15.*smoothstep(62.,150.,u)+11.*smoothstep(158.,216.,u),-.027*u),ram(min(w,212.),-15.*smoothstep(62.,150.,w)+11.*smoothstep(158.,216.,w),-.027*w),4.2,h.t,t,n))G(CHROM)}
-    if(hWal(o,d,ram(207.,-4.65,-5.59),ram(219.,-4.0,-5.91),6.6,h.t,t,n))G(CHROM)
-    if(hPud(o,d,ram(238.,2.,-7.2),vec3(9.5,21.,1.5),atan(RP.y,RP.x)+.26,h.t,t,n))G(CZARNY)
-    if(hPud(o,d,ram(240.,2.6,-14.8),vec3(8.,11.5,5.8),atan(RP.y,RP.x)+.26,h.t,t,n))G(WKL)
-    if(hKap(o,d,ram(247.,-6.,-7.),ram(252.,-24.,-1.),1.5,h.t,t,n))G(CHROM)
-    if(hWal(o,d,ram(-20.,0.,0.),ram(-27.,0.,0.),14.5,h.t,t,n))G(TALERZ)
-    if(hWal(o,d,ram(-28.5,0.,0.),ram(-36.,0.,0.),PV.x<0.?17.5:0.,h.t,t,n))G(CHROM)
-    if(hWal(o,d,ram(0.,0.,0.),ram(-32.,0.,0.),5.,h.t,t,n))G(CHROM)
-    if(hCyl(o,d,vec2(-541.,262.),5.,625.,664.,h.t,t,n))G(CHROM)                 // podpórka
-    if(hPud(o,d,vec3(-541.,262.,669.),vec3(8.,4.,5.),0.,h.t,t,n))G(CZARNY)
-    if(hKap(o,d,vec3(-541.,150.,640.),vec3(-534.,188.,654.),2.,h.t,t,n))G(CHROM)     // dźwigienka opuszczania
-    if(hKula(o,d,vec3(-534.,188.,654.),4.2,h.t,t,n))G(CZARNY)
-    if(hCyl(o,d,vec2(-541.,150.),7.,625.,640.,h.t,t,n))G(CHROM)}
-  if(hCyl(o,d,vec2(-952.,386.),8.5,625.,630.,h.t,t,n))G(CHROM)
-  if(hCyl(o,d,vec2(-928.,386.),8.5,625.,630.,h.t,t,n))G(CHROM)
-  if(hCyl(o,d,vec2(-899.,381.),10.,625.,643.,h.t,t,n))G(CZARNY)                 // lampka stroboskopu
-  if(hCyl(o,d,vec2(-947.,92.),19.,625.,631.,h.t,t,n))G(TALERZ)                 // krążek 45 obr./min
-  if(hCyl(o,d,vec2(-947.,92.),9.,631.,636.,h.t,t,n))G(TALERZ)
+    for(int j=0;j<2;j++){
+      vec3 pa=j==0?ram(247.,-6.,-7.):vec3(-541.,150.,640.);
+      vec3 pb=j==0?ram(252.,-24.,-1.):vec3(-534.,188.,654.);
+      if(hKap(o,d,pa,pb,j==0?1.5:2.,h.t,t,n))G(CHROM)}
+    if(hKula(o,d,vec3(-534.,188.,654.),4.2,h.t,t,n))G(CZARNY)}
   return z;}
 // donica toczona na kole: ścianka 9 mm, zaokrąglony brzeg, ziemia w środku
 float trap(vec2 p,float a,float b,float h){vec2 k1=vec2(b,h),k2=vec2(b-a,2.*h),ca=vec2(p.x-min(p.x,p.y<0.?a:b),abs(p.y)-h),cb=p-k1+k2*clamp(dot(k1-p,k2)/dot(k2,k2),0.,1.);return(cb.x<0.&&ca.y<0.?-1.:1.)*sqrt(min(dot(ca,ca),dot(cb,cb)));}
@@ -459,18 +448,14 @@ bool pokoj(vec3 ro,vec3 rd,bool cien,inout Hit h){
     if(slab(o,iv,vec3(-980.,55.,560.),vec3(-520.,415.,690.),a,b,n)&&a<h.t){         // gramofon
       if(hBox(o,iv,vec3(-975.,60.,574.),vec3(-525.,410.,626.),h.t,t,n)){h.t=t;h.id=GRAM;h.n=n;z=true;if(cien)return true;}
       for(int k=0;k<4;k++)if(hCyl(o,d,vec2((k&1)==0?-940.:-560.,k<2?95.:375.),22.,560.,574.,h.t,t,n)){h.t=t;h.id=GRAM;h.n=n;z=true;if(cien)return true;}
-      if(hCyl(o,d,GP,152.,626.,644.,h.t,t,n)){h.t=t;h.id=GRAM;h.n=n;z=true;if(cien)return true;}
-      if(hCyl(o,d,GP,150.,644.,647.5,h.t,t,n)){h.t=t;h.id=GRAM;h.n=n;z=true;if(cien)return true;}
-      if(hCyl(o,d,vec2(-575.,125.),24.,626.,668.,h.t,t,n)){h.t=t;h.id=GRAM;h.n=n;z=true;if(cien)return true;}
+      for(int j=0;j<3;j++){vec2 cp=j<2?GP:vec2(-575.,125.);float r=j==0?152.:j==1?150.:24.,zb=j==0?644.:j==1?647.5:668.;if(hCyl(o,d,cp,r,j==1?644.:626.,zb,h.t,t,n)){h.t=t;h.id=GRAM;h.n=n;z=true;if(cien)return true;}}
       if(!cien&&hKap(o,d,vec3(-560.,88.,672.),vec3(-668.,312.,658.),5.5,h.t,t,n)){h.t=t;h.id=GRAM;h.n=n;z=true;}
       if(!cien&&hKap(o,d,vec3(-560.,88.,672.),vec3(-552.,71.,672.),11.,h.t,t,n)){h.t=t;h.id=GRAM;h.n=n;z=true;}}
     if(hBox(o,iv,vec3(-1985.,32.,560.),vec3(-1670.,74.,875.),h.t,t,n)){h.t=t;h.id=PLYTY;h.n=n;z=true;if(cien)return true;}
     vec3 sk=vec3(1.,1.,.8);if(hKula(o*sk,d*sk/length(d*sk),vec3(-1240.,235.,556.),108.,h.t*length(d*sk),t,n)){t/=length(d*sk);h.t=t;h.id=WAZON;h.n=normalize(n*sk);z=true;if(cien)return true;}
     if(hCyl(o,d,vec2(-1240.,235.),34.,800.,900.,h.t,t,n)){h.t=t;h.id=WAZON;h.n=n;z=true;if(cien)return true;}}
   if(slab(o,iv,vec3(-1570.,1970.,0.),vec3(-870.,2670.,560.),a,b,n)&&a<h.t){vec2 c=vec2(-1220.,2320.);
-    if(hCyl(o,d,c,345.,322.,344.,h.t,t,n)){h.t=t;h.id=STOLIK;h.n=n;z=true;if(cien)return true;}
-    if(hCyl(o,d,c,28.,14.,322.,h.t,t,n)){h.t=t;h.id=STOLIK;h.n=n;z=true;if(cien)return true;}
-    if(hCyl(o,d,c,190.,0.,14.,h.t,t,n)){h.t=t;h.id=STOLIK;h.n=n;z=true;if(cien)return true;}
+    for(int j=0;j<3;j++){float r=j==0?345.:j==1?28.:190.,za=j==0?322.:j==1?14.:0.,zb=j==0?344.:j==1?322.:14.;if(hCyl(o,d,c,r,za,zb,h.t,t,n)){h.t=t;h.id=STOLIK;h.n=n;z=true;if(cien)return true;}}
     if(hKula(o,d,vec3(-1130.,2270.,424.),80.,h.t,t,n)){h.t=t;h.id=MISA;h.n=n;z=true;if(cien)return true;}
     if(hKula(o,d,vec3(-1310.,2400.,396.),52.,h.t,t,n)){h.t=t;h.id=WAZON;h.n=n;z=true;if(cien)return true;}}
   if(!cien){vec3 p=(PA-o)*iv,q=(PB-o)*iv,mx=max(p,q);t=min(min(mx.x,mx.y),mx.z);
@@ -522,7 +507,7 @@ bool scena(vec3 ro,vec3 rd,float tm,bool cien,out Hit h){
       else if(!inP){h.t=tP;h.id=SKRZ;h.n=nP;}}
     if(uGr){if(cien){if(hBox(o,iv,uGa,uGb,h.t,t,n)){h.t=t;h.id=MASK;h.n=n;return true;}}else if(hGr(o,d,iv,h.t,t,n)){h.t=t;h.id=MASK;h.n=n;}}
 #ifdef ZWROTNICA
-    if(!cien)hZwrotnica(o,d,iv,false,h);
+    if(!cien)hZwrotnica(o,d,iv,h);
 #else
     if(!cien)hTylTerm(o,d,iv,h);
 #endif
@@ -531,7 +516,9 @@ bool scena(vec3 ro,vec3 rd,float tm,bool cien,out Hit h){
       if(hCyl(o,d,c,10.,ZF,0.,h.t,t,n)){h.t=t;h.id=STOP;h.n=n;if(cien)return true;}}
     h.p=o+d*h.t;}
   if(uNo>0&&!cien&&slab(o,iv,vec3(-uWB,-12.,ZF),vec3(uWB,uT+uDC,0.),a,b,n)&&a<h.t&&nozki(o,d,h))h.p=o+d*h.t;
-  if(uTlo==2){Hit k=h;if(pokoj(ro,rd,cien,k))h=k;return h.id>0;}
+#if defined(ODSLUCH) || defined(SALON)
+  {Hit k=h;if(pokoj(ro,rd,cien,k))h=k;return h.id>0;}
+#else
   if(rd.z<0.){t=(ZF-ro.z)/rd.z;vec3 p=ro+rd*t-uStyk;if(t>0.&&t<h.t&&abs(dot(p,uPrawo))<6000.&&-dot(p,uWglab)<9000.){h.t=t;h.id=PODL;h.n=vec3(0,0,1);h.p=ro+rd*t;if(cien)return true;}}
   float g=dot(rd,uWglab);
   if(g>1e-4){float e=dot(uStyk-ro,uWglab);t=e/g;float z=ro.z+rd.z*t-ZF;
@@ -539,7 +526,9 @@ bool scena(vec3 ro,vec3 rd,float tm,bool cien,out Hit h){
     vec3 p=ro+rd*t;z=p.z-ZF;
     if(t>0.&&t<h.t&&z>0.&&z<3200.&&abs(dot(p-uStyk,uPrawo))<4500.){float q=falda(z),dq=q*-2.*(z-55.)/5625.;
       h.t=t;h.id=SCIANA;h.n=normalize(-uWglab-vec3(0,0,dq));h.p=p;}}
-  return h.id>0;}
+  return h.id>0;
+#endif
+}
 // Na ODSLUCH wywołujemy wspólną scena(...,true,z) (unika zawieszenia kompilatora Metal na osobnym scenaCien z pokoj());
 // w pozostałych wariantach lekkie scenaCien() bez raymarchingu przyspiesza FXC/D3D11 (Opera/Chrome) i Mali (Android).
 #ifdef ODSLUCH
@@ -576,11 +565,13 @@ bool scenaCien(vec3 ro,vec3 rd,float tm){
     float D=uT+uDC,rn=(uNo==1?26.5:uNo==2?12.:8.)*nR();
     for(int i=0;i<4;i++){vec2 c=nC(vec2((i&1)==0?-1.:1.,i<2?0.:D));if(hCyl(o,d,c,rn,ZF,0.,tm,t,n))return true;}}
 #ifdef SALON
-  if(uTlo==2){Hit k=Hit(tm,0,vec3(0.),vec3(0.,0.,1.));return pokoj(ro,rd,true,k);}
+  {Hit k=Hit(tm,0,vec3(0.),vec3(0.,0.,1.));return pokoj(ro,rd,true,k);}
+#else
+  if(rd.z<0.){t=(ZF-ro.z)/rd.z;vec3 p=ro+rd*t-uStyk;if(t>0.&&t<tm&&abs(dot(p,uPrawo))<6000.&&-dot(p,uWglab)<9000.)return true;}
+  float g=dot(rd,uWglab);if(g>1e-4){t=dot(uStyk-ro,uWglab)/g;vec3 p=ro+rd*t;float z=p.z-ZF;if(t>0.&&t<tm&&z>0.&&z<3200.&&abs(dot(p-uStyk,uPrawo))<4500.)return true;}
+  return false;
 #endif
-  if(uTlo!=2&&rd.z<0.){t=(ZF-ro.z)/rd.z;vec3 p=ro+rd*t-uStyk;if(t>0.&&t<tm&&abs(dot(p,uPrawo))<6000.&&-dot(p,uWglab)<9000.)return true;}
-  if(uTlo!=2){float g=dot(rd,uWglab);if(g>1e-4){t=dot(uStyk-ro,uWglab)/g;vec3 p=ro+rd*t;float z=p.z-ZF;if(t>0.&&t<tm&&z>0.&&z<3200.&&abs(dot(p-uStyk,uPrawo))<4500.)return true;}}
-  return false;}
+}
 #endif
 
 // ---------- materiały

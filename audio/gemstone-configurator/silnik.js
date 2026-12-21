@@ -329,15 +329,16 @@ export class Silnik {
     if (maly) { this.r.compile(sc, this.orto); sprawdzProgram(); return Promise.resolve(); }
     if (safari) return new Promise((ok, zle) => setTimeout(() => { try { this.r.compile(sc, this.orto); sprawdzProgram(); ok(); } catch (e) { zle(e); } }, 0));
     let tm = 0;
+    const limitMs = /OPR\//i.test(ua) && nazwa !== 'trace(0)' ? 120000 : 60000;
     return Promise.race([
       this.r.compileAsync(sc, this.orto).then(() => { clearTimeout(tm); sprawdzProgram(); }),
       new Promise((_, zle) => {
         tm = setTimeout(() => {
           this.shaderBlad = this.gl.isContextLost()
             ? `utracony kontekst WebGL podczas compileAsync (${nazwa})`
-            : `przekroczono czas kompilacji (${nazwa}) >60 s — sprawdź akcelerację sprzętową albo użyj ?adaptacja=0`;
+            : `przekroczono czas kompilacji (${nazwa}) >${Math.round(limitMs / 1000)} s — sprawdź akcelerację sprzętową albo użyj ?adaptacja=0`;
           zle(new Error(this.shaderBlad));
-        }, 60000);
+        }, limitMs);
       })
     ]).finally(() => clearTimeout(tm));
   }
