@@ -1033,18 +1033,19 @@ void main(){
       P+=ng*.08;
       float fr=M.f0.x+(1.-M.f0.x)*p5(1.-max(dot(n,v),0.)),ps=M.met?1.:clamp(fr/(fr+(1.-fr)*lum(M.alb)),.12,.88);
       if(first&&!M.met)ps=max(ps,mix(.5,.12,smoothstep(.04,.30,M.r)));   // wysoki połysk: co druga próbka idzie w odbicie, inaczej odbicie ziarni
-      // światło bezpośrednie z wylosowanej lampy albo słońca
+      // światło bezpośrednie z wylosowanej lampy albo słońca (jedno wspólne wywołanie scena() dla cienia — o 1/3 mniejszy shader dla FXC/D3D11 i Mali)
       vec2 u=q2(b*2+1,ix);float w=b<2?rowno(b==0?hp.y:hp.z,ix,b==0?.5677644:.4031242):rnd(),acc=uSq;float fd,pdf;vec3 fs;Hit z;
+      bool cTest=false;vec3 cDir=vec3(0.),cI=vec3(0.),cS=vec3(0.);float cMax=0.;
       if(w<uSq){vec3 l=normalize(uSl+.011*(u.x*2.-1.)*normalize(lU[0])+.011*(u.y*2.-1.)*normalize(lV[0]));
         if(dot(ng,l)>0.){float g=-dot(l,lN[0]),t=-dot(lP[0]-P,lN[0])/g;vec3 q=P+l*t-lP[0];vec2 k=vec2(dot(q,lU[0])/dot(lU[0],lU[0]),dot(q,lV[0])/dot(lV[0],lV[0]))*.62; // okno, przez które wpada słońce
           if(t>0.&&max(abs(k.x),abs(k.y))<1.&&szyby(k,vec2(2.,3.))>0.){ev(n,v,l,M,ps,fd,fs,pdf);
-            if(pdf>0.&&!scena(P,l,t,true,z)){vec3 e=uSe/uSq;if(M.r<.2)fs*=0.;if(first){I+=e*fd*akrT;S+=min(e*fs,vec3(6.))*akrT;}else{vec3 f=fd*M.alb+fs;f=min(e*f,vec3(b>1?1.5:3.));I+=tD*f;S+=tS*f;}}}}
+            if(pdf>0.){vec3 e=uSe/uSq;if(M.r<.2)fs*=0.;cTest=true;cDir=l;cMax=t;if(first){cI=e*fd*akrT;cS=min(e*fs,vec3(6.))*akrT;}else{vec3 f=min(e*(fd*M.alb+fs),vec3(b>1?1.5:3.));cI=tD*f;cS=tS*f;}}}}
       }else{int L=4;for(int i=0;i<5;i++){acc+=lQ[i];if(w<acc){L=i;break;}}
       vec3 ql=(u.x*2.-1.)*lU[L]+(u.y*2.-1.)*lV[L],q=lP[L]+ql-P;float d2=dot(q,q),d=sqrt(d2);vec3 l=q/d;float cl=-dot(l,lN[L]);
       if(cl>0.&&lQ[L]>0.&&dot(ng,l)>0.){ev(n,v,l,M,ps,fd,fs,pdf);
         if(pdf>1e-12){float pl=lQ[L]*d2/(cl*lA[L]),m=L==4?1.:pl*pl/(pl*pl+pdf*pdf);if(L==4)fs=vec3(0.);
-          if(!scena(P,l,d-.3,true,z)){vec3 e=wzorLampy(L,ql)*m/pl;
-            if(first){I+=e*fd*akrT;S+=min(e*fs,vec3(60.))*akrT;}else{vec3 f=fd*M.alb+fs;f=min(e*f,vec3(b>1?1.5:3.));I+=tD*f;S+=tS*f;}}}}}
+          vec3 e=wzorLampy(L,ql)*m/pl;cTest=true;cDir=l;cMax=d-.3;if(first){cI=e*fd*akrT;cS=min(e*fs,vec3(60.))*akrT;}else{vec3 f=min(e*(fd*M.alb+fs),vec3(b>1?1.5:3.));cI=tD*f;cS=tS*f;}}}}
+      if(cTest&&!scena(P,cDir,cMax,true,z)){I+=cI;S+=cS;}
       // dalszy bieg promienia
       vec3 ld2=losuj(n,v,M,ps,b==0?rowno(hp.x^hp.z,ix,.5574385):rnd(),q2(b*2+2,ix));if(dot(ld2,ng)<=0.)break;
       ev(n,v,ld2,M,ps,fd,fs,pdf);if(pdf<1e-9)break;

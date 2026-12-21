@@ -297,9 +297,11 @@ export class Silnik {
     const jeden = async (u, f, liczyc = false) => { const t = await this.tekstura(f); U[u].value = t; this.obrazy[f] = t.image; if (liczyc && gotP >= listaProg.length) window.start?.etap?.(`Przygotowuję materiały (${++texMam}/${wpisyT.length})…`, .05 * (texMam / wpisyT.length)); };
     const listaProg = [[this.mT, 'trace(0)'], [this.mG, 'plan(0)'], [this.mH, 'pamiec'], [this.mF, 'filtr'], [this.mZ, 'zloz'], [this.mA, 'wygladz'], [this.mW, 'wywolaj'], [this.mP, 'pokaz'], ...(this.uAdaptive ? [[this.mAp, 'adaptPrzed'], [this.mAj, 'adaptJas'], [this.mAz, 'adaptZnacz'], [this.mAs, 'adaptStat']] : [])];
     let gotP = 0; window.start?.shader?.(0, listaProg.length);
-    // Na Androidzie najpierw kompilujemy shadery po kolei przy pustym VRAM, a dopiero potem wgrywamy tekstury (ochrona przed EGL_BAD_ALLOC / OOM kill na Mali-G68).
-    if (this.jestAndroid) {
-      for (const [m, naz] of listaProg) { await this.program(m, naz); window.start?.shader?.(++gotP, listaProg.length); await new Promise(r => setTimeout(r)); }
+    // Na Androidzie i Operze najpierw kompilujemy shadery po kolei przy pustym VRAM (z chwilą oddechu dla watchdoga GPU), a dopiero potem wgrywamy tekstury.
+    const oszczednyStart = this.jestAndroid || /OPR\//i.test(globalThis.navigator?.userAgent ?? '');
+    if (oszczednyStart) {
+      const pauza = this.jestAndroid ? 0 : 20;
+      for (const [m, naz] of listaProg) { await this.program(m, naz); window.start?.shader?.(++gotP, listaProg.length); await new Promise(r => setTimeout(r, pauza)); }
       for (const x of wpisyT) await jeden(...x, true);
       this.prosty = jeden('tProsty', 'prosty').then(() => { if (this.s) { this.klucz = null; this.zestawy.still.grupy = null; this.ustaw(this.chce); } });
       this.prosty.catch(() => {}); if (czekajNaProsty) await this.prosty;
@@ -349,7 +351,7 @@ export class Silnik {
       const T = this.M(trace(wn, zw), {}, {blending: a.blending, blendSrc: a.blendSrc, blendDst: a.blendDst, blendEquation: a.blendEquation, transparent: true});
       const G = this.M(plan(wn, zw), {});
       T.uniforms = a.uniforms; G.uniforms = b.uniforms;
-      if (this.jestAndroid) { await this.program(T, `trace(${wn},${zw})`); await new Promise(r => setTimeout(r)); await this.program(G, `plan(${wn},${zw})`); }
+      if (this.jestAndroid || /OPR\//i.test(globalThis.navigator?.userAgent ?? '')) { await this.program(T, `trace(${wn},${zw})`); await new Promise(r => setTimeout(r, 20)); await this.program(G, `plan(${wn},${zw})`); }
       else await Promise.all([this.program(T, `trace(${wn},${zw})`), this.program(G, `plan(${wn},${zw})`)]);
       this.programy[idx] = [T, G]; this.pomin = Math.max(this.pomin, 5);
       return this.programy[idx];
