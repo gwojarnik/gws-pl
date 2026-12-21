@@ -174,9 +174,9 @@ export class Silnik {
     const extFloat = gl.getExtension('EXT_color_buffer_float'), extBlend = gl.getExtension('EXT_float_blend'), extHalf = gl.getExtension('EXT_color_buffer_half_float');
     const pelna = !!(extFloat && extBlend);
     if (!pelna && !extHalf && !extFloat) throw new Error('Brak obsługi buforów zmiennoprzecinkowych (EXT_color_buffer_float lub EXT_color_buffer_half_float).');
-    const wymusPolowke = q.get('polowka') === '1';
-    this.typ = pelna && !wymusPolowke ? THREE.FloatType : THREE.HalfFloatType;
-    this.typBuforaBlad = wymusPolowke ? 'wymuszony tryb 16-bit (?polowka=1)' : !pelna ? 'brak EXT_color_buffer_float + EXT_float_blend → używam HalfFloatType (16-bit)' : null;
+    const wymusPolowke = q.get('polowka') === '1', androidBezpieczny = this.jestAndroid && q.get('pelny') !== '1';
+    this.typ = pelna && !wymusPolowke && !androidBezpieczny ? THREE.FloatType : THREE.HalfFloatType;
+    this.typBuforaBlad = wymusPolowke ? 'wymuszony tryb 16-bit (?polowka=1)' : androidBezpieczny ? 'tryb 16-bit domyślnie na Androidzie (ochrona pamięci GPU; wymuś 32-bit przez ?pelny=1)' : !pelna ? 'brak EXT_color_buffer_float + EXT_float_blend → używam HalfFloatType (16-bit)' : null;
     this.bufor = this.typ === THREE.FloatType ? new Float32Array(4) : new Uint16Array(4);
     this.shaderBlad = null;
     // Zapamiętujemy parametry GPU od razu, zanim ewentualny webglcontextlost uniemożliwi ich odczyt.
@@ -210,8 +210,8 @@ export class Silnik {
     this.mF = M(filtr, {t0: null, t1: null, t2: null, t3: null, uK: 1, uSig: 1, uWl: 0, uPer: false});
     this.mW = M(wywolaj, {t0: null, t1: null, t2: null, t3: null, r0: null, r1: null, uPas: 0, uIsk: false, uStopa: 1});
     this.mP = M(pokaz, {tA: null, tA2: null, tB: null, uMix: 0, uMix2: 0, uCan: new THREE.Vector2()});
-    this.uAdaptive = ADAPTACJA === 1 && q.get('adaptacja') !== '0' && pelna && !wymusPolowke ? 1 : 0;
-    this.adaptBlad = ADAPTACJA === 1 && q.get('adaptacja') !== '0' && this.uAdaptive === 0 ? (wymusPolowke ? 'wyłączone w trybie 16-bit (?polowka=1)' : 'brak EXT_color_buffer_float + EXT_float_blend (RGBA32F)') : null;
+    this.uAdaptive = ADAPTACJA === 1 && q.get('adaptacja') !== '0' && pelna && !wymusPolowke && !androidBezpieczny && (!this.jestAndroid || q.get('adaptacja') === '1') ? 1 : 0;
+    this.adaptBlad = ADAPTACJA === 1 && q.get('adaptacja') !== '0' && this.uAdaptive === 0 ? (wymusPolowke ? 'wyłączone w trybie 16-bit (?polowka=1)' : androidBezpieczny ? 'wyłączone domyślnie na Androidzie (ochrona pamięci GPU)' : 'brak EXT_color_buffer_float + EXT_float_blend (RGBA32F)') : null;
     this.mAp = M(adaptPrzed, {tAcc: null, tStat: null, uB: 0, uN: 0, uProg: PROG_ADAPT, uNmin: N_MIN, uOcen: false});
     this.mAj = M(adaptJas, {tAcc: null});
     this.mAz = M(adaptZnacz, {tPrev: null}, {colorWrite: false, stencilWrite: true, stencilFunc: THREE.AlwaysStencilFunc, stencilRef: 1, stencilFuncMask: 0xff, stencilWriteMask: 0xff, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.ReplaceStencilOp});
@@ -253,7 +253,7 @@ export class Silnik {
     // wycinki: mała zmiana (kolor terminali, nóżek, maskownicy, forniru) przelicza tylko prostokąty zmienionych części gotowego zdjęcia
     this.wycinkiWl = WYCINKI === 1 && q.get('wycinki') !== '0'; this.wycinek = null; this.ostatniWycinek = null;
     // drugi bufor: zadanie domknięcia (null = brak), opis ostatniego domknięcia i powód wyłączenia na urządzeniu (karta ?diag=1)
-    this.domkWl = DOMKNIECIE === 1 && q.get('domkniecie') !== '0'; this.domk = null; this.ostatnieDomk = null; this.domkBlad = null; this.przenik = null; this.odstepZmian = 1e9;
+    this.domkWl = DOMKNIECIE === 1 && q.get('domkniecie') !== '0' && (!this.jestAndroid || q.get('domkniecie') === '1'); this.domk = null; this.ostatnieDomk = null; this.domkBlad = null; this.przenik = null; this.odstepZmian = 1e9;
     this.hdriWl = q.has('hdri') ? q.get('hdri') === '1' : HDRI === 1; this.hdriBlad = null;
     if (this.hdriWl) this.hdri(1).catch(e => { this.hdriBlad = String(e); console.error(e); });
   }
@@ -296,7 +296,10 @@ export class Silnik {
     const jeden = async (u, f) => { const t = await this.tekstura(f); U[u].value = t; this.obrazy[f] = t.image; };
     const listaProg = [[this.mT, 'trace(0)'], [this.mG, 'plan(0)'], [this.mH, 'pamiec'], [this.mF, 'filtr'], [this.mZ, 'zloz'], [this.mA, 'wygladz'], [this.mW, 'wywolaj'], [this.mP, 'pokaz'], ...(this.uAdaptive ? [[this.mAp, 'adaptPrzed'], [this.mAj, 'adaptJas'], [this.mAz, 'adaptZnacz'], [this.mAs, 'adaptStat']] : [])];
     let gotP = 0; window.start?.shader?.(0, listaProg.length);
-    const programy = Promise.all(listaProg.map(([m, naz]) => this.program(m, naz).then(() => window.start?.shader?.(++gotP, listaProg.length))));
+    // Na Androidzie kompilujemy shadery po kolei, żeby uniknąć skoku RAM (EGL_BAD_ALLOC / OOM kill na GPU Mali).
+    const programy = this.jestAndroid
+      ? (async () => { for (const [m, naz] of listaProg) { await this.program(m, naz); window.start?.shader?.(++gotP, listaProg.length); await new Promise(r => setTimeout(r)); } })()
+      : Promise.all(listaProg.map(([m, naz]) => this.program(m, naz).then(() => window.start?.shader?.(++gotP, listaProg.length))));
     this.prosty = jeden('tProsty', 'prosty').then(() => { if (this.s) { this.klucz = null; this.zestawy.still.grupy = null; this.ustaw(this.chce); } });   // nowa tekstura: zdjęcie liczy się całe   // słoje proste są potrzebne tylko w części fornirów i wnętrz, więc zwykle dochodzą później
     this.prosty.catch(() => {}); await Promise.all([programy, ...Object.entries(L).map(x => jeden(...x)), czekajNaProsty && this.prosty]);
   }
@@ -414,10 +417,10 @@ export class Silnik {
   rozmiar(w, h, dpr, dol = 0) {     // dol: wysokość paska zasłaniającego dół kadru
     this.zas = dol / h; this.wym = [w, h, dpr]; this.przelicz(); this.ruszono();
   }
-  // limit pikseli bufora: 2,6 Mpx, na ekranach DPR >= 2 najpierw 1,5 Mpx, na Androidzie 0,75 Mpx (lub 0,55 Mpx przy RAM <= 4 GB)
+  // limit pikseli bufora: 2,6 Mpx, na ekranach DPR >= 2 najpierw 1,5 Mpx, na Androidzie 0,55 Mpx (lub 0,40 Mpx przy RAM <= 4 GB)
   limit() {
     if (this.jakosc === 'wysoka') return 2.6e6;
-    if (this.jestAndroid) { const ram = globalThis.navigator?.deviceMemory; return ram && ram <= 4 ? 0.55e6 : 0.75e6; }
+    if (this.jestAndroid) { const ram = globalThis.navigator?.deviceMemory; return ram && ram <= 4 ? 0.40e6 : 0.55e6; }
     return !this.wym || this.wym[2] < 2 || this.szybkie[this.s?.tlo] ? 2.6e6 : 1.5e6;
   }
   przelicz() {
