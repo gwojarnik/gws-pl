@@ -1173,11 +1173,10 @@ out vec4 o;uniform sampler2D tAcc,tStat;uniform float uB,uN,uProg,uNmin;uniform 
 float sr(float m){return m<.0031308?m*12.92:1.055*pow(m,1./2.4)-.055;}
 float dsr(float m){return m<.0031308?12.92:1.055/2.4*pow(m,1./2.4-1.);}
 void main(){ivec2 p=ivec2(gl_FragCoord.xy),R=textureSize(tAcc,0)-1;float m0=lum(texelFetch(tAcc,p,0).rgb);bool z=uOcen&&texelFetch(tStat,p,0).g>=uNmin;
-  if(z){float M[25],V[25];
-    for(int i=0;i<25;i++){ivec2 q=clamp(p+ivec2(i%5-2,i/5-2),ivec2(0),R);vec2 s=texelFetch(tStat,q,0).rg;float c=max(s.g,1.);
-      M[i]=max(lum(texelFetch(tAcc,q,0).rgb),0.);V[i]=max(s.r,0.)/(max(c*uB/max(uN,1.)-1.,1.)*c);}   // błąd² średniej piksela = wariancja/cnt
-    for(int b=0;b<9&&z;b++){int bx=b%3,by=b/3;float m=0.,v=0.;
-      for(int j=0;j<9;j++){int k=(by+j/3)*5+bx+j%3;m+=M[k];v+=V[k];}
+  if(z){float invN=1./max(uN,1.);
+    for(int b=0;b<9&&z;b++){int bx=b%3-2,by=b/3-2;float m=0.,v=0.;
+      for(int j=0;j<9;j++){ivec2 q=clamp(p+ivec2(bx+j%3,by+j/3),ivec2(0),R);vec2 s=texelFetch(tStat,q,0).rg;float c=max(s.g,1.);
+        m+=max(lum(texelFetch(tAcc,q,0).rgb),0.);v+=max(s.r,0.)/(max(c*uB*invN-1.,1.)*c);}   // błąd² średniej piksela = wariancja/cnt
       m/=9.;z=sqrt(v)/9.*dsr(m)<uProg*sr(m)+1e-4;}}
   o=vec4(z?-1.:m0,0.,0.,1.);}
 `;

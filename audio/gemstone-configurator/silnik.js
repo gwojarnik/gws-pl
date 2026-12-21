@@ -293,20 +293,21 @@ export class Silnik {
   async wczytaj(czekajNaProsty) {
     const L = {tFront: 'front', tKraw: 'krawedz', tPodst: 'podstawa', tBokP: 'bokpodst', tCzolo: 'czolo', tBok: 'bok', tGora: 'gora', tTyl: 'tyl', tLen: 'len', tPos: 'posadzka'}, U = this.mT.uniforms;
     this.obrazy = {}; const pusta = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); pusta.needsUpdate = true; U.tKam.value = U.tArk.value = U.tProsty.value = pusta;
-    const jeden = async (u, f) => { const t = await this.tekstura(f); U[u].value = t; this.obrazy[f] = t.image; };
+    const wpisyT = Object.entries(L); let texMam = 0;
+    const jeden = async (u, f, liczyc = false) => { const t = await this.tekstura(f); U[u].value = t; this.obrazy[f] = t.image; if (liczyc && gotP >= listaProg.length) window.start?.etap?.(`Przygotowuję materiały (${++texMam}/${wpisyT.length})…`, .05 * (texMam / wpisyT.length)); };
     const listaProg = [[this.mT, 'trace(0)'], [this.mG, 'plan(0)'], [this.mH, 'pamiec'], [this.mF, 'filtr'], [this.mZ, 'zloz'], [this.mA, 'wygladz'], [this.mW, 'wywolaj'], [this.mP, 'pokaz'], ...(this.uAdaptive ? [[this.mAp, 'adaptPrzed'], [this.mAj, 'adaptJas'], [this.mAz, 'adaptZnacz'], [this.mAs, 'adaptStat']] : [])];
     let gotP = 0; window.start?.shader?.(0, listaProg.length);
     // Na Androidzie najpierw kompilujemy shadery po kolei przy pustym VRAM, a dopiero potem wgrywamy tekstury (ochrona przed EGL_BAD_ALLOC / OOM kill na Mali-G68).
     if (this.jestAndroid) {
       for (const [m, naz] of listaProg) { await this.program(m, naz); window.start?.shader?.(++gotP, listaProg.length); await new Promise(r => setTimeout(r)); }
-      for (const x of Object.entries(L)) await jeden(...x);
+      for (const x of wpisyT) await jeden(...x, true);
       this.prosty = jeden('tProsty', 'prosty').then(() => { if (this.s) { this.klucz = null; this.zestawy.still.grupy = null; this.ustaw(this.chce); } });
       this.prosty.catch(() => {}); if (czekajNaProsty) await this.prosty;
       return;
     }
     const programy = Promise.all(listaProg.map(([m, naz]) => this.program(m, naz).then(() => window.start?.shader?.(++gotP, listaProg.length))));
     this.prosty = jeden('tProsty', 'prosty').then(() => { if (this.s) { this.klucz = null; this.zestawy.still.grupy = null; this.ustaw(this.chce); } });   // nowa tekstura: zdjęcie liczy się całe   // słoje proste są potrzebne tylko w części fornirów i wnętrz, więc zwykle dochodzą później
-    this.prosty.catch(() => {}); await Promise.all([programy, ...Object.entries(L).map(x => jeden(...x)), czekajNaProsty && this.prosty]);
+    this.prosty.catch(() => {}); await Promise.all([programy, ...wpisyT.map(x => jeden(...x, true)), czekajNaProsty && this.prosty]);
   }
   program(m, nazwa = 'shader') {
     if (this.gl.isContextLost()) return Promise.reject(new Error(`Utracono kontekst WebGL przed kompilacją (${nazwa}).`));
@@ -325,14 +326,18 @@ export class Silnik {
     const maly = (m.fragmentShader?.length ?? 0) < 8000;
     if (maly) { this.r.compile(sc, this.orto); sprawdzProgram(); return Promise.resolve(); }
     if (safari) return new Promise((ok, zle) => setTimeout(() => { try { this.r.compile(sc, this.orto); sprawdzProgram(); ok(); } catch (e) { zle(e); } }, 0));
+    let tm = 0;
     return Promise.race([
-      this.r.compileAsync(sc, this.orto).then(sprawdzProgram),
-      new Promise((ok, zle) => setTimeout(() => {
-        if (this.gl.isContextLost()) { this.shaderBlad = `utracony kontekst WebGL podczas compileAsync (${nazwa})`; return zle(new Error(this.shaderBlad)); }
-        console.warn(`compileAsync timeout >2.5s (${nazwa}) — przechodzę na compile()`);
-        try { this.r.compile(sc, this.orto); sprawdzProgram(); ok(); } catch (e) { zle(e); }
-      }, 2500))
-    ]);
+      this.r.compileAsync(sc, this.orto).then(() => { clearTimeout(tm); sprawdzProgram(); }),
+      new Promise((_, zle) => {
+        tm = setTimeout(() => {
+          this.shaderBlad = this.gl.isContextLost()
+            ? `utracony kontekst WebGL podczas compileAsync (${nazwa})`
+            : `przekroczono czas kompilacji (${nazwa}) >60 s — sprawdź akcelerację sprzętową albo użyj ?adaptacja=0`;
+          zle(new Error(this.shaderBlad));
+        }, 60000);
+      })
+    ]).finally(() => clearTimeout(tm));
   }
   // wariant programu dla (wn: 0=studio, 1=odsłuch, 2=salon; zw: 0=ukryta, 1=odsłonięta zwrotnica w podstawie) — ładowany leniwie przy pierwszym wyborze
   async wariantProg(wn, zw) {

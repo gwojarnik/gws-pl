@@ -71,7 +71,7 @@ const zegar=setInterval(rysuj,120);rysuj();
 let tUkryj=0;
 window.start={pliki,klucz,
   etap(tekst,waga=0){if(koniec||window.__bladZgloszony)return;opisKroku=tekst;etapWaga=Math.max(etapWaga,waga);rysuj()},
-  shader(got,all){if(koniec||window.__bladZgloszony)return;shMam=got;shRazem=all;opisKroku=got<all?`Kompiluję grafikę 3D (${got}/${all})…`:'Składam pierwszą klatkę…';rysuj()},
+  shader(got,all){if(koniec||window.__bladZgloszony)return;shMam=got;shRazem=all;opisKroku=got<all?`Kompiluję grafikę 3D (${got}/${all})…`:'Przygotowuję materiały i scenę…';rysuj()},
   gotowe(ostre){if(koniec||window.__bladZgloszony)return;koniec=true;clearInterval(zegar);try{if(tG)localStorage.setItem('gws-czas-grafiki',Math.round(performance.now()-tG))}catch{}
   $('pasek').style.transform='none';$('startProc').textContent='100%';const s=$('start'),m=document.querySelector('main'),z=$('zdjecieStart');s.classList.add('gotowe');
   // gdy zdjęcie pasuje co do piksela, zostaje jeszcze chwilę pod panelem, aż obraz 3D się wyostrzy
