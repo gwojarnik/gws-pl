@@ -419,7 +419,7 @@ bool pokoj(vec3 ro,vec3 rd,bool cien,inout Hit h){
         vec3 e=(mix(vec3(X.x,60.,82.),vec3(X.y,440.,440.),step(0.,d))-o)*iv;t=min(e.x,min(e.y,e.z));
         if(t<h.t&&t>0.&&!(t==e.y&&d.y>0.)){n=-sign(d)*(t==e.x?vec3(1,0,0):t==e.y?vec3(0,1,0):vec3(0,0,1));TR(KOMODA)}}}
     for(int k=0;k<4;k++)if(hCyl(o,d,vec2((k&1)==0?-1830.:-400.,k<2?90.:390.),15.,0.,60.,h.t,t,n))TR(COKOL)
-    if(slab(o,iv,vec3(-910.,50.,468.),vec3(-440.,420.,612.),a,b,n)&&a<h.t&&gramofon(o+GO,d,iv,cien,h)){z=true;if(cien)return true;}
+    if(slab(o,iv,vec3(-910.,50.,468.),vec3(-440.,420.,612.),a,b,n)&&a<h.t){if(!cien){if(gramofon(o+GO,d,iv,false,h))z=true;}else if(hBox(o,iv,vec3(-900.,60.,483.),vec3(-450.,410.,533.),h.t,t,n))TR(GRAM)}
     if(hBox(o,iv,vec3(-1262.,44.,468.),vec3(-950.,50.,780.),h.t,t,n))TR(STOLIK)
     if(slab(o,iv,vec3(-1270.,90.,468.),vec3(-950.,380.,560.),a,b,n)&&a<h.t){ // książki
       if(hPud(o,d,vec3(-1105.,232.,483.),vec3(132.,96.,15.),.05,h.t,t,n))TR(KSIAZ)
@@ -429,19 +429,19 @@ bool pokoj(vec3 ro,vec3 rd,bool cien,inout Hit h){
       vec3 sk=vec3(1.,1.,.72);float L=length(d*sk);if(hKula(o*sk,d*sk/L,vec3(-1450.,235.,(468.+112.)*.72),88.,h.t*L,t,n)){t/=L;n=normalize(n*sk);if(o.z+d.z*t>469.)TR(WAZON)}
       if(hCyl(o,d,vec2(-1450.,235.),30.,670.,722.,h.t,t,n))TR(WAZON)
       for(int k=0;k<3;k++)if(hKap(o,d,vec3(-1450.,235.,700.),vec3(-1450.+float(k-1)*120.,235.+float(k&1)*70.,960.+float(k&1)*60.),2.6,h.t,t,n))TR(PIEN)
-      if(hLisc(o,d,30,50,h.t,cien,t,n))TR(LISC)}}
+      if(!cien&&hLisc(o,d,30,50,h.t,false,t,n))TR(LISC)}}
   if(slab(o,iv,vec3(760.,50.,0.),vec3(1500.,760.,1700.),a,b,n)&&a<h.t){const vec2 c=vec2(1130.,400.);   // figowiec w donicy
-    bool zi;if(hDon(o,d,iv,h.t,t,n,zi)){if(zi)TR(PIEN)else TR(DONICA)}
+    if(!cien){bool zi;if(hDon(o,d,iv,h.t,t,n,zi)){if(zi)TR(PIEN)else TR(DONICA)}}else if(hCyl(o,d,c,140.,118.,340.,h.t,t,n))TR(DONICA)
     if(slab(o,iv,vec3(960.,230.,0.),vec3(1300.,570.,236.),a,b,n)&&a<h.t){    // dębowy stojak
       for(int k=0;k<4;k++){vec2 e=vec2((k&1)==0?-1.:1.,k<2?-1.:1.)*113.;if(hKap(o,d,vec3(c+e,6.),vec3(c+e,224.),11.5,h.t,t,n))TR(STOJAK)}
       if(hPud(o,d,vec3(c,106.),vec3(152.,10.,11.),.7853982,h.t,t,n))TR(STOJAK)
       if(hPud(o,d,vec3(c,106.),vec3(10.,152.,11.),.7853982,h.t,t,n))TR(STOJAK)}
     if(hKap(o,d,vec3(c,290.),vec3(1118.,392.,820.),11.,h.t,t,n))TR(PIEN)
     if(hKap(o,d,vec3(1118.,392.,820.),vec3(1142.,380.,1460.),8.,h.t,t,n))TR(PIEN)
-    if(hLisc(o,d,0,30,h.t,cien,t,n))TR(LISC)}
-  if(hDyf(o,d,iv,h.t,t,n))TR(DYF)
+    if(!cien&&hLisc(o,d,0,30,h.t,false,t,n))TR(LISC)}
+  if(!cien){if(hDyf(o,d,iv,h.t,t,n))TR(DYF)}else if(hBox(o,iv,vec3(340.,0.,330.),vec3(940.,105.,1530.),h.t,t,n))TR(DYF)
   if(hBox(o,iv,vec3(-1750.,0.,900.),vec3(-450.,56.,1650.),h.t,t,n))TR(PANEL)
-  if(hZas(o,d,iv,h.t,t,n))TR(ZASL)
+  if(!cien){if(hZas(o,d,iv,h.t,t,n))TR(ZASL)}else if(hBox(o,iv,vec3(1480.,125.,12.),vec3(2650.,185.,2620.),h.t,t,n))TR(ZASL)
   if(hBox(o,iv,vec3(PA.x,0.,0.),vec3(PB.x,15.,92.),h.t,t,n))TR(POKOJ)
   if(z){h.n=zP(h.n);h.p=ro+rd*h.t;}
   return z;}
@@ -462,8 +462,8 @@ bool pokoj(vec3 ro,vec3 rd,bool cien,inout Hit h){
       if(hCyl(o,d,GP,152.,626.,644.,h.t,t,n)){h.t=t;h.id=GRAM;h.n=n;z=true;if(cien)return true;}
       if(hCyl(o,d,GP,150.,644.,647.5,h.t,t,n)){h.t=t;h.id=GRAM;h.n=n;z=true;if(cien)return true;}
       if(hCyl(o,d,vec2(-575.,125.),24.,626.,668.,h.t,t,n)){h.t=t;h.id=GRAM;h.n=n;z=true;if(cien)return true;}
-      if(hKap(o,d,vec3(-560.,88.,672.),vec3(-668.,312.,658.),5.5,h.t,t,n)){h.t=t;h.id=GRAM;h.n=n;z=true;if(cien)return true;}
-      if(hKap(o,d,vec3(-560.,88.,672.),vec3(-552.,71.,672.),11.,h.t,t,n)){h.t=t;h.id=GRAM;h.n=n;z=true;if(cien)return true;}}
+      if(!cien&&hKap(o,d,vec3(-560.,88.,672.),vec3(-668.,312.,658.),5.5,h.t,t,n)){h.t=t;h.id=GRAM;h.n=n;z=true;}
+      if(!cien&&hKap(o,d,vec3(-560.,88.,672.),vec3(-552.,71.,672.),11.,h.t,t,n)){h.t=t;h.id=GRAM;h.n=n;z=true;}}
     if(hBox(o,iv,vec3(-1985.,32.,560.),vec3(-1670.,74.,875.),h.t,t,n)){h.t=t;h.id=PLYTY;h.n=n;z=true;if(cien)return true;}
     vec3 sk=vec3(1.,1.,.8);if(hKula(o*sk,d*sk/length(d*sk),vec3(-1240.,235.,556.),108.,h.t*length(d*sk),t,n)){t/=length(d*sk);h.t=t;h.id=WAZON;h.n=normalize(n*sk);z=true;if(cien)return true;}
     if(hCyl(o,d,vec2(-1240.,235.),34.,800.,900.,h.t,t,n)){h.t=t;h.id=WAZON;h.n=n;z=true;if(cien)return true;}}
@@ -483,7 +483,7 @@ bool pokoj(vec3 ro,vec3 rd,bool cien,inout Hit h){
 #else
 bool pokoj(vec3 ro,vec3 rd,bool cien,inout Hit h){return false;}
 #endif
-bool scena(vec3 ro,vec3 rd,float tm,out Hit h){
+bool scena(vec3 ro,vec3 rd,float tm,bool cien,out Hit h){
   h.t=tm;h.id=0;h.p=vec3(0.);h.n=vec3(0.,0.,1.);float t=tm;vec3 n=vec3(0.,0.,1.);
   vec3 o=toL(ro),d=dL(rd);d+=vec3(equal(d,vec3(0.)))*1e-7;vec3 iv=1./d;float a,b;
   vec3 g0=vec3(-uWB,0.,ZF),g1=vec3(uWB,uT+uDC,uHB);if(uGr)g0.y=uGa.y;
@@ -493,15 +493,18 @@ bool scena(vec3 ro,vec3 rd,float tm,out Hit h){
   bool wyj=false;                          // promień wyszedł z głośnika, więc deska i skrzynka go nie zasłaniają
   if(slab(o,iv,g0,g1,a,b,n)&&a<h.t){
     // start z wnętrza głośnika lub tunelu (jedno miejsce wywołania wWoof, wAmt i wPort zmniejsza AST dla FXC/D3D11)
-    bool inW=uCav&&o.y>0.&&o.y<33.&&wNs(o.xz);
-    bool inA=!inW&&uCav&&o.y>0.&&o.y<8.&&wA(o.xz);
-    bool inP=!inW&&!inA&&o.z>uZ0&&o.z<uZ0+211.&&length(o.xy-vec2(0.,uYt))<50.5&&o.y>uT;
+    bool inW=!cien&&uCav&&o.y>0.&&o.y<33.&&wNs(o.xz);
+    bool inA=!cien&&!inW&&uCav&&o.y>0.&&o.y<8.&&wA(o.xz);
+    bool inP=!cien&&!inW&&!inA&&o.z>uZ0&&o.z<uZ0+211.&&length(o.xy-vec2(0.,uYt))<50.5&&o.y>uT;
     bool doW=inW,doA=inA,doP=inP;float tW=0.,tA=0.,tP=0.;vec3 nW=vec3(0.,-1.,0.),nA=vec3(0.,-1.,0.),nP=vec3(0.,0.,-1.);
-    if(!inW&&!inA&&!inP&&hBox(o,iv,vec3(-uWB,0.,0.),vec3(uWB,uT,uHB),h.t,t,n)){
+    if(cien&&uCav&&o.y>0.&&o.y<33.&&(wNs(o.xz)||(o.y<8.&&wA(o.xz)))){
+      if(d.y<-1e-4){float tr=-o.y/d.y;if(tr>0.&&tr<tm){vec2 q=(o+d*tr).xz;if(wNs(o.xz)?!wNs(q):!wA(q)){h.t=tr;h.id=FRONT;h.n=nW;return true;}}}
+      wyj=true;}
+    if(!wyj&&!inW&&!inA&&!inP&&hBox(o,iv,vec3(-uWB,0.,0.),vec3(uWB,uT,uHB),h.t,t,n)){
       vec3 p=o+d*t;
-      if(uCav&&n.y<-.5&&wNs(p.xz)){doW=true;tW=t;nW=n;}
-      else if(uCav&&n.y<-.5&&wA(p.xz)){doA=true;tA=t;nA=n;}
-      else{h.t=t;h.id=FRONT;h.n=n;}}
+      if(!cien&&uCav&&n.y<-.5&&wNs(p.xz)){doW=true;tW=t;nW=n;}
+      else if(!cien&&uCav&&n.y<-.5&&wA(p.xz)){doA=true;tA=t;nA=n;}
+      else{h.t=t;h.id=FRONT;h.n=n;if(cien)return true;}}
     if(doW){
       if(wWoof(o,d,tW,t,n)==1){if(inW){if(t<tm){h.t=t;h.id=NISKI;h.n=n;h.p=o+d*t;return true;}return false;}h.t=t;h.id=NISKI;h.n=n;}
       else if(inW)wyj=true;
@@ -511,33 +514,37 @@ bool scena(vec3 ro,vec3 rd,float tm,out Hit h){
       else if(!inA){h.t=tA;h.id=FRONT;h.n=nA;}}
     if(!inP&&h.id!=NISKI&&!wyj){
       if(hCab(o,d,iv,h.t,t,n)){
-        if(n.z<-.5&&length((o+d*t).xy-vec2(0.,uYt))<52.){doP=true;tP=t;nP=n;}
-        else{h.t=t;h.id=SKRZ;h.n=n;}}
-      if(hBox(o,iv,vec3(-uWB,uT,0.),vec3(uWB,uT+uDC,uB),h.t,t,n)){h.t=t;h.id=BAZA;h.n=n;}}
+        if(!cien&&n.z<-.5&&length((o+d*t).xy-vec2(0.,uYt))<52.){doP=true;tP=t;nP=n;}
+        else{h.t=t;h.id=SKRZ;h.n=n;if(cien)return true;}}
+      if(hBox(o,iv,vec3(-uWB,uT,0.),vec3(uWB,uT+uDC,uB),h.t,t,n)){h.t=t;h.id=BAZA;h.n=n;if(cien)return true;}}
     if(doP&&(inP||tP<h.t)){
       if(wPort(o,d,tP,t,n)==1){if(inP){if(t<tm){h.t=t;h.id=TUNEL;h.n=n;h.p=o+d*t;return true;}return false;}if(t<h.t){h.t=t;h.id=TUNEL;h.n=n;}}
       else if(!inP){h.t=tP;h.id=SKRZ;h.n=nP;}}
-    if(uGr&&hGr(o,d,iv,h.t,t,n)){h.t=t;h.id=MASK;h.n=n;}
+    if(uGr){if(cien){if(hBox(o,iv,uGa,uGb,h.t,t,n)){h.t=t;h.id=MASK;h.n=n;return true;}}else if(hGr(o,d,iv,h.t,t,n)){h.t=t;h.id=MASK;h.n=n;}}
 #ifdef ZWROTNICA
-    hZwrotnica(o,d,iv,false,h);
+    if(!cien)hZwrotnica(o,d,iv,false,h);
 #else
-    hTylTerm(o,d,iv,h);
+    if(!cien)hTylTerm(o,d,iv,h);
 #endif
     if(uNo==0&&slab(o,iv,vec3(-uWB+15.,10.,ZF),vec3(uWB-15.,uT+uDC-10.,0.),a,b,n)&&a<h.t)for(int k=0;k<4;k++){
       vec2 c=vec2((k&1)==0?25.-uWB:uWB-25.,k<2?25.:uT+uDC-25.);
-      if(hCyl(o,d,c,10.,ZF,0.,h.t,t,n)){h.t=t;h.id=STOP;h.n=n;}}
+      if(hCyl(o,d,c,10.,ZF,0.,h.t,t,n)){h.t=t;h.id=STOP;h.n=n;if(cien)return true;}}
     h.p=o+d*h.t;}
-  if(uNo>0&&slab(o,iv,vec3(-uWB,-12.,ZF),vec3(uWB,uT+uDC,0.),a,b,n)&&a<h.t&&nozki(o,d,h))h.p=o+d*h.t;
-  if(uTlo==2){Hit k=h;if(pokoj(ro,rd,false,k))h=k;return h.id>0;}
-  if(rd.z<0.){t=(ZF-ro.z)/rd.z;vec3 p=ro+rd*t-uStyk;if(t>0.&&t<h.t&&abs(dot(p,uPrawo))<6000.&&-dot(p,uWglab)<9000.){h.t=t;h.id=PODL;h.n=vec3(0,0,1);h.p=ro+rd*t;}}
+  if(uNo>0&&!cien&&slab(o,iv,vec3(-uWB,-12.,ZF),vec3(uWB,uT+uDC,0.),a,b,n)&&a<h.t&&nozki(o,d,h))h.p=o+d*h.t;
+  if(uTlo==2){Hit k=h;if(pokoj(ro,rd,cien,k))h=k;return h.id>0;}
+  if(rd.z<0.){t=(ZF-ro.z)/rd.z;vec3 p=ro+rd*t-uStyk;if(t>0.&&t<h.t&&abs(dot(p,uPrawo))<6000.&&-dot(p,uWglab)<9000.){h.t=t;h.id=PODL;h.n=vec3(0,0,1);h.p=ro+rd*t;if(cien)return true;}}
   float g=dot(rd,uWglab);
   if(g>1e-4){float e=dot(uStyk-ro,uWglab);t=e/g;float z=ro.z+rd.z*t-ZF;
-    float s=0.;if(uTlo==1&&z<900.)for(int i=0;i<9;i++){float zz=ro.z+rd.z*t-ZF;s=mix(s,falda(max(zz,0.)),.65);t=(e-s)/g;}
+    float s=0.;if(!cien&&uTlo==1&&z<900.)for(int i=0;i<9;i++){float zz=ro.z+rd.z*t-ZF;s=mix(s,falda(max(zz,0.)),.65);t=(e-s)/g;}
     vec3 p=ro+rd*t;z=p.z-ZF;
     if(t>0.&&t<h.t&&z>0.&&z<3200.&&abs(dot(p-uStyk,uPrawo))<4500.){float q=falda(z),dq=q*-2.*(z-55.)/5625.;
       h.t=t;h.id=SCIANA;h.n=normalize(-uWglab-vec3(0,0,dq));h.p=p;}}
   return h.id>0;}
-// Lekkie zapytanie o cień: bez raymarchingu głośników/tunelu/maskownicy i bez 32 stożków nóżek (przyspiesza kompilację FXC/D3D11 i Mali)
+// Na ODSLUCH wywołujemy wspólną scena(...,true,z) (unika zawieszenia kompilatora Metal na osobnym scenaCien z pokoj());
+// w pozostałych wariantach lekkie scenaCien() bez raymarchingu przyspiesza FXC/D3D11 (Opera/Chrome) i Mali (Android).
+#ifdef ODSLUCH
+bool scenaCien(vec3 ro,vec3 rd,float tm){Hit z=Hit(tm,0,vec3(0.),vec3(0.,0.,1.));return scena(ro,rd,tm,true,z);}
+#else
 bool scenaCien(vec3 ro,vec3 rd,float tm){
   vec3 o=toL(ro),d=dL(rd);d+=vec3(equal(d,vec3(0.)))*1e-7;vec3 iv=1./d;float a,b,t;vec3 n;
   vec3 g0=vec3(-uWB,0.,ZF),g1=vec3(uWB,uT+uDC,uHB);if(uGr)g0.y=uGa.y;
@@ -568,12 +575,13 @@ bool scenaCien(vec3 ro,vec3 rd,float tm){
   if(uNo>0&&slab(o,iv,vec3(-uWB,-12.,ZF),vec3(uWB,uT+uDC,0.),a,b,n)&&a<tm){
     float D=uT+uDC,rn=(uNo==1?26.5:uNo==2?12.:8.)*nR();
     for(int i=0;i<4;i++){vec2 c=nC(vec2((i&1)==0?-1.:1.,i<2?0.:D));if(hCyl(o,d,c,rn,ZF,0.,tm,t,n))return true;}}
-#if defined(ODSLUCH) || defined(SALON)
+#ifdef SALON
   if(uTlo==2){Hit k=Hit(tm,0,vec3(0.),vec3(0.,0.,1.));return pokoj(ro,rd,true,k);}
 #endif
   if(uTlo!=2&&rd.z<0.){t=(ZF-ro.z)/rd.z;vec3 p=ro+rd*t-uStyk;if(t>0.&&t<tm&&abs(dot(p,uPrawo))<6000.&&-dot(p,uWglab)<9000.)return true;}
   if(uTlo!=2){float g=dot(rd,uWglab);if(g>1e-4){t=dot(uStyk-ro,uWglab)/g;vec3 p=ro+rd*t;float z=p.z-ZF;if(t>0.&&t<tm&&z>0.&&z<3200.&&abs(dot(p-uStyk,uPrawo))<4500.)return true;}}
   return false;}
+#endif
 
 // ---------- materiały
 struct Mat{vec3 alb,f0,n,em;float r;bool met;};
@@ -1081,7 +1089,7 @@ void main(){
     vec3 ro=uCam+ld.x*uR+ld.y*uU,rd=normalize(uCam+dir*uFocus-ro);
     vec3 tD=vec3(1.),tS=vec3(1.),I=vec3(0.),S=vec3(0.),A=vec3(0.);float pb=0.;bool first=true;
     for(int b=0;b<uMaxB;b++){
-      gP=b==0;gPix=pix;Hit h=Hit(0.,0,vec3(0.),vec3(0.,0.,1.));bool hit=scena(ro,rd,1e5,h);gP=false;
+      gP=b==0;gPix=pix;Hit h=Hit(0.,0,vec3(0.),vec3(0.,0.,1.));bool hit=scena(ro,rd,1e5,false,h);gP=false;
       float akrT=1.;
 #ifdef ZWROTNICA
       // Krystaliczna skrzynka akrylowa 5 mm bez szumu losowego i bez drugiego wywołania scena(): analityczny Fresnel + zachowanie energii
@@ -1131,7 +1139,7 @@ const rzut = `
 layout(location=0) out vec4 g0;layout(location=1) out vec4 g1;layout(location=2) out vec4 g2;
 uniform vec2 uJit;uniform vec3 uCamP,uRP,uUP,uFP;uniform vec2 uDolP;uniform float uGaP;uniform vec2 uRotP;
 void main(){vec2 f=gl_FragCoord.xy+uJit,c=(f*2.-uRes)/uRes.y*uTan-uDol;vec3 rd=normalize(uF+c.x*uR+c.y*uU);
-  gP=true;gPix=2.*uTan/uRes.y;Hit h=Hit(0.,0,vec3(0.),vec3(0.,0.,1.));bool hit=scena(uCam,rd,1e5,h);vec3 A=vec3(1.),n=-rd,P=uCam+rd*1e4;float r=1.,em=0.,d=1e4;
+  gP=true;gPix=2.*uTan/uRes.y;Hit h=Hit(0.,0,vec3(0.),vec3(0.,0.,1.));bool hit=scena(uCam,rd,1e5,false,h);vec3 A=vec3(1.),n=-rd,P=uCam+rd*1e4;float r=1.,em=0.,d=1e4;
   if(hit){n=h.n;if(lok(h.id))n=dW(n);Mat M=mat(h,h.t*2.*uTan/uRes.y/sqrt(max(abs(dot(n,rd)),.08)),true);A=M.alb;r=M.r;em=M.em.g;d=h.t;P=uCam+rd*h.t;
     if(lok(h.id)){vec3 p=h.p;if(h.id==MASK)p.y+=uGaP-uGa.y;p.y-=uOS;p.xy=vec2(uRotP.x*p.x-uRotP.y*p.y,uRotP.y*p.x+uRotP.x*p.y);p.y+=uOS;P=p;}}
   vec3 w=P-uCamP;float z=max(dot(w,uFP),1.);vec2 q=((vec2(dot(w,uRP),dot(w,uUP))/z+uDolP)/uTan*uRes.y+uRes)*.5;

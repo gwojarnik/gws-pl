@@ -351,8 +351,10 @@ export class Silnik {
       const T = this.M(trace(wn, zw), {}, {blending: a.blending, blendSrc: a.blendSrc, blendDst: a.blendDst, blendEquation: a.blendEquation, transparent: true});
       const G = this.M(plan(wn, zw), {});
       T.uniforms = a.uniforms; G.uniforms = b.uniforms;
-      if (this.jestAndroid || /OPR\//i.test(globalThis.navigator?.userAgent ?? '')) { await this.program(T, `trace(${wn},${zw})`); await new Promise(r => setTimeout(r, 20)); await this.program(G, `plan(${wn},${zw})`); }
-      else await Promise.all([this.program(T, `trace(${wn},${zw})`), this.program(G, `plan(${wn},${zw})`)]);
+      // Zawsze kompilujemy trace i plan po kolei z krótką pauzą — zmniejsza szczyt CPU/RAM i ryzyko zawieszenia FXC/D3D11 (Windows Chrome/Opera) i Mali (Android)
+      await this.program(T, `trace(${wn},${zw})`);
+      await new Promise(r => setTimeout(r, 20));
+      await this.program(G, `plan(${wn},${zw})`);
       this.programy[idx] = [T, G]; this.pomin = Math.max(this.pomin, 5);
       return this.programy[idx];
     })().catch(e => { delete this.wProg[idx]; throw e; });
@@ -377,7 +379,7 @@ export class Silnik {
     const para = this.programy[wnC2 + zwA * 3] ?? this.programy[wnC2] ?? this.programy[zwA * 3] ?? this.programy[0];
     const wnA = this.programy[wnC2 + zwA * 3] || this.programy[wnC2] ? wnC2 : 0;
     [this.mT, this.mG] = para; moc = p.tlo === 2 && wnA === 2 ? .25 : 1;
-    if (this.mT !== this.mTbyl || s.tlo !== this.tloByl) { this.mTbyl = this.mT; this.tloByl = s.tlo; this.pomin = Math.max(this.pomin, 5); if (zwA) this.koszt = Math.max(this.koszt || 40, 120); }   // wyższy koszt startowy dla zwrotnicy chroni przed watchdogiem GPU w pierwszym przebiegu
+    if (this.mT !== this.mTbyl || s.tlo !== this.tloByl) { this.mTbyl = this.mT; this.tloByl = s.tlo; this.pomin = Math.max(this.pomin, 5); if (zwA || wnA === 1) this.koszt = Math.max(this.koszt || 40, wnA === 1 ? 150 : 120); }   // wyższy koszt startowy dla zwrotnicy i pokoju odsłuchowego chroni przed watchdogiem GPU w pierwszym przebiegu
     const b = f.wzorzec ? vS : wS; u.uJ.value = b(f.jasny); u.uS.value = b(f.sredni); u.uC.value = b(f.ciemny);
     u.uKon.value = f.kontrast; u.uPor.value = f.pory ?? 1; u.uSmu.value = f.smugi ?? 1; u.uCut.value = f.ark ? 2 : f.prosty ? 1 : 0;
     { const g = s.fornirF, c = g.wzorzec ? vS : wS; u.uJ2.value = c(g.jasny); u.uS2.value = c(g.sredni); u.uC2.value = c(g.ciemny); u.uK2.value = V(g.kontrast, g.pory ?? 1, g.smugi ?? 1); u.uCut2.value = g.ark ? 2 : g.prosty ? 1 : 0; }

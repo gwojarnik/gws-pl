@@ -191,7 +191,7 @@ const klik = {frF: () => ({front: 'fornir', polyskF: stan.front === 'fornir' ? s
   meZ: () => ({metal: 'zloty'}), meS: () => ({metal: 'srebrny'}), meC: () => ({metal: 'czarny'}), zwU: () => ({zwrotnica: 'ukryta'}), zwP: () => ({zwrotnica: 'podstawa'}), pcM: () => ({plytkaZw: 'mleczna'}), pcC: () => ({plytkaZw: 'czarna'}), pcZ: () => ({plytkaZw: 'zielona'}), noO: () => ({nozki: 'odsprzegajace'}), noK: () => ({nozki: 'kolce'}), noS: () => ({nozki: 'smukle'}), nkM: () => ({nozkiKolor: 'metal'}), nkC: () => ({nozkiKolor: 'czarne'}), stC: () => ({tlo: 'cieple'}), stN: () => ({tlo: 'studio'}), stS: () => ({tlo: 'salon'}), stO: () => ({tlo: 'odsluch'}),
   maS: () => ({maska: 'skrzynka', zalozona: true}), maF: () => ({maska: 'front', zalozona: true}), tfL: () => ({fakturaMaski: 'len'}), tfP: () => ({fakturaMaski: 'plecionka'}), tfJ: () => ({fakturaMaski: 'jodelka'}), tfK: () => ({fakturaMaski: 'koszyk'}), tfM: () => ({fakturaMaski: 'melanz'}), zdejmij: () => ({zalozona: !stan.zalozona})};
 for (const id in klik) $(id).onclick = () => zmien(klik[id]());
-$('stO').onpointerenter = () => silnik?.wnetrze().catch(() => {});   // pokój dociąga się już przy najechaniu
+// pokój odsłuchowy dociąga się dopiero po kliknięciu (hover wywoływał ciężką kompilację w tle i przycinał D3D11)
 $('jakSkrzynia').onchange = e => zmien(e.target.checked ? {frontJak: true} : {frontJak: false, fornirF: stan.fornir});   // po odznaczeniu front zaczyna od forniru skrzyni
 $('razem').onchange = e => zmien({razem: e.target.checked, gruboscF: stan.gruboscF});
 const cofnij = () => { if (hist.length) { const p = [stan.wysokosc, stan.glebokosc]; stan = poprawny({...stan, ...dlaTrybu(JSON.parse(hist.pop()))}); zmien.trwa = false; kadrPo(p); pokaz(); } };
