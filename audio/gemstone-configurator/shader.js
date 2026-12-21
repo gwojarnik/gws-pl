@@ -87,15 +87,16 @@ bool hKula(vec3 ro,vec3 rd,vec3 c,float r,float tm,out float t,out vec3 n){vec3 
 
 // ---------- głośnik nisko-średniotonowy: głębokość powierzchni w punkcie q (mm od środka), jak w render_cad_v2.py
 vec2 wkr(vec2 q){float a0=1.9548,k=floor((atan(q.y,q.x)-a0)/(PI*.5)+.5)*PI*.5+a0;return vec2(length(q-95.2*vec2(cos(k),sin(k))),length(q-98.7*vec2(cos(k-.07),sin(k-.07))));}
-float hW(vec2 q){float r=length(q);
-  if(r>87.2){vec2 d=wkr(q);if(d.x<3.3)return 2.5-1.9*sqrt(1.-d.x*d.x/10.89);if(min(d.x-5.,d.y-4.4)<0.)return 2.6;
-    return .9*smoothstep(99.,100.,r)+1.6*smoothstep(88.4,87.2,r);}
-  if(r>73.6){float t=clamp((86.8-r)/13.2,0.,1.);return 2.4+2.2*t+2.6*(1.-pow(abs(sin(2.*PI*t)),.75));}
-  if(r>34.6){float y=7.2+21.8*pow((73.6-r)/40.,.86);
+float hW(vec2 q){float r=length(q),res=0.;
+  if(r>87.2){vec2 d=wkr(q);if(d.x<3.3)res=2.5-1.9*sqrt(max(0.,1.-d.x*d.x/10.89));else if(min(d.x-5.,d.y-4.4)<0.)res=2.6;
+    else res=.9*smoothstep(99.,100.,r)+1.6*smoothstep(88.4,87.2,r);}
+  else if(r>73.6){float t=clamp((86.8-r)/13.2,0.,1.);res=2.4+2.2*t+2.6*(1.-pow(abs(sin(2.*PI*t)),.75));}
+  else if(r>34.6){float y=7.2+21.8*pow((73.6-r)/40.,.86);
     if(r<38.4)y=min(y,27.2-1.5*sqrt(max(0.,1.-(r-36.5)*(r-36.5)/3.7)));
     for(int i=0;i<2;i++){float a=i==0?3.2987:3.735;vec2 e=vec2(cos(a),sin(a)),p=q-44.5*e;float g=dot(p,e)/3.6,w=(p.y*e.x-p.x*e.y)/2.;g=1.-g*g-w*w;if(g>0.)y-=1.9*sqrt(g);}
-    return y;}
-  return 60.4-sqrt(2247.-r*r);}
+    res=y;}
+  else res=60.4-sqrt(max(0.,2247.-r*r));
+  return res;}
 // zwraca: 0 promień wychodzi, 1 trafienie
 int wWoof(vec3 o,vec3 d,float t0,out float t,out vec3 n){t=t0;
   for(int i=0;i<60;i++){vec3 p=o+d*t;vec2 q=vec2(p.x,p.z-uNz);if(p.y<-.01)return 0;
@@ -465,7 +466,7 @@ bool pokoj(vec3 ro,vec3 rd,bool cien,inout Hit h){
 bool pokoj(vec3 ro,vec3 rd,bool cien,inout Hit h){return false;}
 #endif
 bool scena(vec3 ro,vec3 rd,float tm,bool cien,out Hit h){
-  h.t=tm;h.id=0;float t;vec3 n;
+  h.t=tm;h.id=0;h.p=vec3(0.);h.n=vec3(0.,0.,1.);float t=tm;vec3 n=vec3(0.,0.,1.);
   vec3 o=toL(ro),d=dL(rd);d+=vec3(equal(d,vec3(0.)))*1e-7;vec3 iv=1./d;float a,b;
   vec3 g0=vec3(-uWB,0.,ZF),g1=vec3(uWB,uT+uDC,uHB);if(uGr)g0.y=uGa.y;
 #ifndef ZWROTNICA
@@ -510,16 +511,18 @@ bool scena(vec3 ro,vec3 rd,float tm,bool cien,out Hit h){
 struct Mat{vec3 alb,f0,n,em;float r;bool met;};
 vec3 lin(vec3 c){return mix(c/12.92,pow((c+.055)/1.055,vec3(2.4)),step(.04045,c));}
 vec3 tx(int k,vec2 m,float l){               // k: deska, m: położenie w mm (w poprzek, wzdłuż słojów)
-  int cu=gF?uCut2:uCut;if(k==4&&cu<2)return textureLod(tCzolo,m/vec2(240.,30.),l).rgb;
-  m/=k<2?uSk.x:k==5?uSk.y:k==7?uSk.w:uSk.z;
-  if(cu>0){m=(m+vec2(float(k)*37.,float(k)*71.))/vec2(315.,900.);return cu==1?textureLod(tProsty,m,l).rgb:gF?textureLod(tKam,m,l).rgb:textureLod(tArk,m,l).rgb;}
-  if(k==0)return textureLod(tFront,m/vec2(240.,900.),l).rgb;
-  if(k==1)return textureLod(tKraw,m/vec2(30.,900.),l).rgb;
-  if(k==2)return textureLod(tPodst,m/vec2(240.,310.),l).rgb;
-  if(k==3)return textureLod(tBokP,m/vec2(30.,310.),l).rgb;
-  if(k==5)return textureLod(tBok,m/vec2(310.,490.),l).rgb;
-  if(k==6)return textureLod(tGora,m/vec2(220.,310.),l).rgb;
-  return textureLod(tTyl,m/vec2(160.,490.),l).rgb;}
+  int cu=gF?uCut2:uCut;vec3 res;
+  if(k==4&&cu<2)res=textureLod(tCzolo,m/vec2(240.,30.),l).rgb;
+  else{m/=k<2?uSk.x:k==5?uSk.y:k==7?uSk.w:uSk.z;
+    if(cu>0){m=(m+vec2(float(k)*37.,float(k)*71.))/vec2(315.,900.);res=cu==1?textureLod(tProsty,m,l).rgb:gF?textureLod(tKam,m,l).rgb:textureLod(tArk,m,l).rgb;}
+    else if(k==0)res=textureLod(tFront,m/vec2(240.,900.),l).rgb;
+    else if(k==1)res=textureLod(tKraw,m/vec2(30.,900.),l).rgb;
+    else if(k==2)res=textureLod(tPodst,m/vec2(240.,310.),l).rgb;
+    else if(k==3)res=textureLod(tBokP,m/vec2(30.,310.),l).rgb;
+    else if(k==5)res=textureLod(tBok,m/vec2(310.,490.),l).rgb;
+    else if(k==6)res=textureLod(tGora,m/vec2(220.,310.),l).rgb;
+    else res=textureLod(tTyl,m/vec2(160.,490.),l).rgb;}
+  return res;}
 float hWood(vec3 m){return clamp(.8-.55*min(m.g*1.6,1.)*uPor-.19*m.r,0.,1.);}
 float szorst(float g){return .035+.715*pow(1.-g,1.5);}
 vec3 polysk(float g){return vec3(.04+.035*smoothstep(.6,1.,g));} // gruby lakier odbija dwiema warstwami
