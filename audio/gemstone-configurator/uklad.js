@@ -76,7 +76,7 @@ function wciecia(odRazu) {
 { const cz = setInterval(() => { if (window.silnik) { clearInterval(cz); wciecia(true); odswiez(); } }, 50); }
 
 // ---------- części wspólne
-const WERSJA = '22.12.2026, 12:29';   // odcisk a4fb5965850a; wpisuje narzedzia/oznacz_wersje.py, nie zmieniać ręcznie
+const WERSJA = '22.12.2026, 13:33';   // odcisk 8019076c39b0; wpisuje narzedzia/oznacz_wersje.py, nie zmieniać ręcznie
 const glowa = (t = `<h1>Gemstone Destinatio</h1><small class="wersja" style="display:block;margin-top:3px;font-size:11px;line-height:1.2;font-weight:400;color:var(--mut);white-space:nowrap">wersja ${WERSJA}</small>`) => `<div class="gl"><div style="flex:1">${t}</div><button class="zwin"></button></div>`;
 // Ostatni wiersz stopki: „?” rozwija opis obsługi (#info) nad sobą, a „Tryb konstruktora” (D04, K07) to mały przycisk obok.
 // Konstruktor włącza też ukryty gest: 5× kliknięcie tytułu; ?konstruktor=1 obsługuje app.js. Zwraca: zmianę napisu po zmianie trybu i chowanie opisu.
@@ -131,7 +131,7 @@ function lista() {
   // punkty przesuwa pętla z app.js (window.uklad.klatka), więc gdy obraz stoi, one też nie liczą się w kółko
   function punkty(s) {
     const q = konf.stan(), g = q.glebokosc / 2, t = s.mT.uniforms, G = s.bryla, W = main.clientWidth, H = main.clientHeight, [c, n] = [Math.cos(s.widok.obrot), Math.sin(s.widok.obrot)], b = q.szerokosc / 2;
-    const zwP = q.zwrotnica === 'podstawa';
+    const zwP = (s.s?.zwrotnica ?? q.zwrotnica) === 'podstawa';   // to, co naprawdę widać (obraz może być lżejszy niż wybór)
     const M = {maskownica: [-b * .5, 0, G.z0 + 70], glosniki: [b * .45, 0, G.zNs + 70], front: [0, 0, G.z0 * .55], fornir: [G.wc - q.wygiecie, q.gruboscF + G.dc * .5, (G.z0 + G.z1) / 2], zwrotnica: [-40, q.gruboscF + G.dc * .55, q.gruboscP + 36], terminale: zwP ? [22, q.gruboscF + G.dc - 36, q.gruboscP + 52] : [22, q.gruboscF + G.dc + 14, G.z0 + 38], nozki: [-b + 24, q.gruboscF / 2, -q.wysNozek * .5], wymiary: [0, g, q.wysokosc]};
     const obr = ([x, y, z], o) => [c * x - n * (y - o), o + n * x + c * (y - o), z], kam = t.uCam.value, dol = t.uDol.value, tan = t.uTan.value, il = (v, a) => v.x * a[0] + v.y * a[1] + v.z * a[2];
     for (const e of pkt) { if (e.dataset.k === 'zwrotnica' && !zwP) { e.classList.add('niema'); continue; } const p = obr(M[e.dataset.k], g), d = [p[0] - kam.x, p[1] - kam.y, p[2] - kam.z]; let nn = P[e.dataset.k]; const z = il(t.uF.value, d), X = (il(t.uR.value, d) / z + dol.x) / tan * H / 2 + W / 2, Y = H / 2 - (il(t.uU.value, d) / z + dol.y) / tan * H / 2;

@@ -1067,6 +1067,13 @@ void fAkryl(vec3 ro,vec3 rd,float tm,inout vec3 S,inout float akrT){
       if(edge2>.5){S+=uAmb*vec3(.80,.92,.96)*.10*akrT;akrT*=.84;}
       else akrT*=1.-fr2*.55;}}}
 #endif
+// Pokój odsłuchowy ze zwrotnicą to najcięższy program. Kompilator Direct3D wkleja scena() w każde miejsce wywołania, a tu były dwa (promień drogi i cień):
+// emulowana Opera na Windows ARM traciła na nim kontekst, choć sam pokój kompilowała. W tym jednym wariancie oba promienie idą więc przez wspólne wywołanie:
+// obrót pętli z faza = false śledzi drogę i liczy światło, następny z faza = true sprawdza cień i losuje dalszy kierunek. Kolejność działań i liczb losowych
+// jest ta sama, więc obraz też. Rozmiar po rozwinięciu funkcji: 87,6 tys. instrukcji przed zmianą (sam pokój: 74,2 tys.).
+#if defined(ODSLUCH) && defined(ZWROTNICA)
+#define JEDNA
+#endif
 float rowno(uint h,int i,float a){return fract(float(h>>8)/16777216.+float(i)*a);}   // kolejne próbki piksela pokrywają przedział 0..1 równomiernie
 layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;layout(location=2) out vec4 o2;layout(location=3) out vec4 o3;
 void main(){
@@ -1079,9 +1086,18 @@ void main(){
     vec3 dir=uF+c.x*uR+c.y*uU;vec2 ld=vec2(rnd(),rnd());ld=sqrt(ld.x)*vec2(cos(6.2831853*ld.y),sin(6.2831853*ld.y))*uLens;
     vec3 ro=uCam+ld.x*uR+ld.y*uU,rd=normalize(uCam+dir*uFocus-ro);
     vec3 tD=vec3(1.),tS=vec3(1.),I=vec3(0.),S=vec3(0.),A=vec3(0.);float pb=0.;bool first=true;
+#ifdef JEDNA
+    bool faza=false,zT=false;int b=0;vec3 zPu=vec3(0.),zV=vec3(0.),zNg=vec3(0.),zN=vec3(0.),zD=vec3(0.),zI=vec3(0.),zS=vec3(0.);float zMx=0.,zPs=0.,akrT=1.;Mat zM;
+    for(int kr=0;kr<2*uMaxB;kr++){
+      gP=!faza&&b==0;gPix=pix;Hit h=Hit(0.,0,vec3(0.),vec3(0.,0.,1.));bool hit=false;
+      if(!faza||zT)hit=scena(faza?zPu:ro,faza?zD:rd,faza?zMx:1e5,faza,h);
+      gP=false;
+      if(!faza){akrT=1.;
+#else
     for(int b=0;b<uMaxB;b++){
       gP=b==0;gPix=pix;Hit h=Hit(0.,0,vec3(0.),vec3(0.,0.,1.));bool hit=scena(ro,rd,1e5,false,h);gP=false;
       float akrT=1.;
+#endif
 #ifdef ZWROTNICA
       // Krystaliczna skrzynka akrylowa 5 mm bez szumu losowego i bez drugiego wywołania scena(): analityczny Fresnel + zachowanie energii
       if(first)fAkryl(ro,rd,hit?h.t:1e5,S,akrT);
@@ -1112,13 +1128,23 @@ void main(){
       if(cl>0.&&lQ[L]>0.&&dot(ng,l)>0.){ev(n,v,l,M,ps,fd,fs,pdf);
         if(pdf>1e-12){float pl=lQ[L]*d2/(cl*lA[L]),m=L==4?1.:pl*pl/(pl*pl+pdf*pdf);if(L==4)fs=vec3(0.);
           vec3 e=wzorLampy(L,ql)*m/pl;cTest=true;cDir=l;cMax=d-.3;if(first){cI=e*fd*akrT;cS=min(e*fs,vec3(60.))*akrT;}else{vec3 f=min(e*(fd*M.alb+fs),vec3(b>1?1.5:3.));cI=tD*f;cS=tS*f;}}}}
+#ifdef JEDNA
+      zPu=P;zV=v;zNg=ng;zN=n;zM=M;zPs=ps;zT=cTest;zD=cDir;zMx=cMax;zI=cI;zS=cS;faza=true;continue;}
+      vec3 P=zPu,v=zV,ng=zNg,n=zN;Mat M=zM;float ps=zPs,fd,pdf;vec3 fs;
+      if(zT&&!hit){I+=zI;S+=zS;}
+      faza=false;
+#else
       if(cTest&&!scenaCien(P,cDir,cMax)){I+=cI;S+=cS;}
+#endif
       // dalszy bieg promienia
       vec3 ld2=losuj(n,v,M,ps,b==0?rowno(hp.x^hp.z,ix,.5574385):rnd(),q2(b*2+2,ix));if(dot(ld2,ng)<=0.)break;
       ev(n,v,ld2,M,ps,fd,fs,pdf);if(pdf<1e-9)break;
       if(first){tD=vec3(M.met?0.:min(fd/pdf,20.))*akrT;tS=min(fs/pdf,vec3(20.))*akrT;}else{vec3 f=min((fd*M.alb+fs)/pdf,vec3(20.));tD*=f;tS*=f;}
       if(uTlo==2&&b==uMaxB-1){I+=tD*uAmb;S+=tS*uAmb;break;}
       if(b>1){float k=min(max(lum(tD)*lum(A),lum(tS)),.95);if(rnd()>k)break;tD/=k;tS/=k;}
+#ifdef JEDNA
+      b++;
+#endif
       ro=P;rd=ld2;pb=pdf;first=false;}
     I=min(czy(I),vec3(40.));S=min(czy(S),vec3(80.));sI+=I;sS+=S;sA+=A;sT+=I*A+S;}
   float k=1./float(uSpp);

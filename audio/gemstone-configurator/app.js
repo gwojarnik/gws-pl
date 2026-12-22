@@ -102,7 +102,10 @@ function ustawTryb(t) {
 }
 // wygląd zapamiętuje się sam, parametry konstrukcyjne dopiero po kliknięciu „Zapisz”
 let zapisane = JSON.stringify(konstrukcja(BAZA)), toastT = 0;
-function toast(t) { clearTimeout(toastT); $('toast').textContent = t; $('toast').classList.add('jest'); toastT = setTimeout(() => $('toast').classList.remove('jest'), 10000); }
+function toast(t, napis, fn, ms = napis ? 20000 : 10000) {   // napis i fn: przycisk w komunikacie; ms = 0: zostaje do odwołania
+  const e = $('toast'); clearTimeout(toastT); e.textContent = t; e.classList.add('jest'); if (ms) toastT = setTimeout(() => e.classList.remove('jest'), ms); if (!napis) return;
+  const b = document.createElement('button'); b.textContent = napis; b.style.cssText = 'margin-left:10px;border:1px solid #ffffff66;background:none;border-radius:7px;padding:4px 10px'; b.onclick = () => { e.classList.remove('jest'); fn(); }; e.append(b);
+}
 function zapisz() {
   const k = JSON.stringify(konstrukcja(stan));
   try { localStorage.setItem(KLUCZ_K, k); if (localStorage.getItem(KLUCZ_K) !== k) throw 0; zapisane = k; toast('Zapisano zmiany'); }
@@ -135,7 +138,26 @@ function ostrzezenia() {
   return u;
 }
 const uwagi = () => ostrzezenia().map(x => x[1]);   // lista dla PDF
-const doSilnika = () => ({...stan, fornir: FORNIRY[stan.fornir], fornirF: FORNIRY[fornirFrontu()], swiatlo: {kier: stan.kier, wys: stan.wys, odl: stan.odl, moc: stan.moc}});
+// ---------- widoki za ciężkie dla tej przeglądarki
+// Program graficzny każdego wnętrza kompiluje karta. Jeśli przy którymś kontekst przepadł, kompilacja się nie udała albo przeglądarkę trzeba było zamknąć, zapamiętujemy go
+// i pokazujemy lżejszy widok. Inaczej zapisane ustawienia wywoływałyby tę samą awarię po każdym odświeżeniu. Zapis znika po 14 dniach, po zmianie shadera albo wersji przeglądarki.
+const KLUCZ_W = 'gws-programy', ZNAK_W = `${Silnik.odcisk}|${navigator.userAgent}`, NAZWY_W = ['studio', 'pokój odsłuchowy', 'salon', 'studio ze zwrotnicą w podstawie', 'pokój odsłuchowy ze zwrotnicą w podstawie', 'salon ze zwrotnicą w podstawie'];
+let ciezkie = {z: ZNAK_W, t: Date.now(), zle: [], proba: {}}, padly = [], mowione = '';   // proba: {wariant: początek kompilacji}; padly: na czym właśnie przepadł kontekst
+try { const c = JSON.parse(localStorage.getItem(KLUCZ_W)); if (c?.z === ZNAK_W && Date.now() - c.t < 14 * 864e5 && Array.isArray(c.zle)) ciezkie = {...c, zle: [...new Set([...c.zle, ...Object.keys(c.proba ?? {}).map(Number)])], proba: {}}; } catch {}
+const zapiszW = () => { try { if (ciezkie.zle.length || Object.keys(ciezkie.proba).length) localStorage.setItem(KLUCZ_W, JSON.stringify(ciezkie)); else localStorage.removeItem(KLUCZ_W); } catch {} };
+function naProbe(i, trwa) { if (trwa) ciezkie.proba[i] = Date.now(); else delete ciezkie.proba[i]; zapiszW(); }
+function oznaczZle(L) { for (const i of L) { delete ciezkie.proba[i]; if (i && !ciezkie.zle.includes(i)) ciezkie.zle.push(i); } ciezkie.t = Date.now(); zapiszW(); }
+zapiszW(); addEventListener('pagehide', () => { const P = Object.entries(ciezkie.proba); if (!P.length) return; const dlugo = P.filter(([, t]) => Date.now() - t > 45000).map(([i]) => +i); ciezkie.proba = {}; oznaczZle(dlugo); });   // zwykłe zamknięcie strony w trakcie kompilacji to nie awaria, chyba że trwała już długo
+// stan -> to, co ta przeglądarka naprawdę pokaże; wybór klienta w panelu i w PDF zostaje bez zmian
+function wykonalny(s) {
+  const zly = i => ciezkie.zle.includes(i); let w = s.tlo === 'odsluch' ? 1 : s.tlo === 'salon' ? 2 : 0; const byl = w; if (w === 1 && zly(1)) w = 2; if (w === 2 && zly(2)) w = 0;
+  return {tlo: w === byl ? s.tlo : w ? 'salon' : 'cieple', zwrotnica: s.zwrotnica === 'podstawa' && zly(w + 3) ? 'ukryta' : s.zwrotnica};
+}
+function powiedzCiezkie() {
+  const w = wykonalny(stan), inne = w.tlo !== stan.tlo, bez = w.zwrotnica !== stan.zwrotnica, k = inne || bez ? `${stan.tlo}|${stan.zwrotnica}` : ''; if (k === mowione) return; mowione = k; if (!k) return;
+  toast(`Ta przeglądarka nie poradziła sobie z widokiem: ${NAZWY_W[(stan.tlo === 'odsluch' ? 1 : stan.tlo === 'salon' ? 2 : 0) + (stan.zwrotnica === 'podstawa' ? 3 : 0)]}. Pokazuję ${inne ? WNETRZA[w.tlo] : 'go'}${bez ? ' bez zwrotnicy' : ''}.`, 'Spróbuj jeszcze raz', () => { ciezkie.zle = []; zapiszW(); mowione = ''; pokaz(); });
+}
+const doSilnika = () => ({...stan, ...wykonalny(stan), fornir: FORNIRY[stan.fornir], fornirF: FORNIRY[fornirFrontu()], swiatlo: {kier: stan.kier, wys: stan.wys, odl: stan.odl, moc: stan.moc}});
 function pokaz() {
   const wci = (id, b) => $(id).setAttribute('aria-pressed', b);
   document.documentElement.dataset.tryb = tryb; wci('trK', tryb === 'klient'); wci('trP', tryb === 'konstruktor');
@@ -159,12 +181,12 @@ function pokaz() {
     $(id).querySelector('label').setAttribute('aria-pressed', !jest); $(id).querySelector('input').value = stan[k]; }
   for (const [k, , , , , f] of WSZ) { const e = $(k), [a, b] = zakres(stan, k); e.min = a; e.max = b; e.value = stan[k]; e.style.setProperty('--p', (stan[k] - a) / (b - a || 1) * 100 + '%'); $('o-' + k).textContent = f(stan[k]); }
   $('razem').checked = stan.razem; $('nZapis').textContent = JSON.stringify(konstrukcja(stan)) === zapisane ? 'Konstrukcja zapisana' : 'Niezapisane zmiany konstrukcji'; $('cofnij').disabled = !hist.length; tarcza();
-  if (silnik && stan.tlo === 'odsluch' && !silnik.programy[1]) {
+  if (silnik && wykonalny(stan).tlo === 'odsluch' && !silnik.programy[1]) {
     if (!window.__wnT) { window.__wnT = performance.now(); window.__wnIv = setInterval(() => { const el = $('nWn'); if (!el || !window.__wnT) return; const s = Math.floor((performance.now() - window.__wnT) / 1000); el.textContent = s >= 3 ? `wczytuję pokój… (${s} s)` : 'wczytuję pokój…'; }, 500); }
     $('nWn').textContent = 'wczytuję pokój…';
     silnik.wnetrze().then(() => { clearInterval(window.__wnIv); window.__wnT = 0; $('nWn').textContent = ''; }, e => { clearInterval(window.__wnIv); window.__wnT = 0; console.error(e); const m = String(e?.message ?? e); $('nWn').textContent = 'nie udało się wczytać pokoju'; const t = $('toast'); if (t) { t.textContent = `Pokój odsłuchowy niedostępny na tym urządzeniu (${m.slice(0, 140)}).`; t.classList.add('jest'); setTimeout(() => t.classList.remove('jest'), 6500); } });
   } else { clearInterval(window.__wnIv); window.__wnT = 0; $('nWn').textContent = ''; }
-  if (silnik) { silnik.ustaw(doSilnika()); silnik.ruszono(); maskownica(); }
+  if (silnik) { silnik.ustaw(doSilnika()); silnik.ruszono(); maskownica(); powiedzCiezkie(); }
   try { localStorage.setItem(KLUCZ, JSON.stringify(bezKonstrukcji(stan))); localStorage.setItem('gws-bez-zmian', +(JSON.stringify(stan) === JSON.stringify({...BAZA}))); } catch {}
   dispatchEvent(new Event('stan'));
 }
@@ -318,6 +340,7 @@ function zapamietajWidok() {
   const w = W(), d = kadr(0), k = window.start?.klucz(); if (!k || k === zdjKlucz || silnik.mix < 1 || anim || Math.abs(w.obrot - d[0]) > .002 || Math.abs(w.wys - d[1]) > .002 || Math.abs(w.odl / d[2] - 1) > .002) return; zdjKlucz = k;
   try { const m = Math.min(1, 1440 / silnik.W), x = document.createElement('canvas'); x.width = silnik.W * m; x.height = silnik.H * m; silnik.naEkran(); x.getContext('2d').drawImage(c, 0, 0, x.width, x.height); localStorage.setItem('gws-podglad-1', JSON.stringify({k, w: c.clientWidth, h: c.clientHeight, obraz: x.toDataURL('image/jpeg', .84)})); } catch {}
 }
+let cpu = ''; navigator.userAgentData?.getHighEntropyValues?.(['architecture', 'bitness', 'wow64']).then(v => { cpu = `${v.architecture || '?'} ${v.bitness || '?'}-bit${v.wow64 ? ', przeglądarka 32-bitowa' : ''}`; }).catch(() => {});   // do raportu: czy to Windows na ARM
 let etapStart = 'inicjalizacja', aktywnySilnik = null, dziala = false;   // dziala: pierwsza klatka już była, więc późniejsza utrata kontekstu to nie błąd startu
 function urlZParam(zmiany) {
   const u = new URL(location.href);
@@ -373,8 +396,8 @@ function blad(e, etap = etapStart) {
   $('pasek').parentNode.hidden = $('startProc').hidden = $('startDopisek').hidden = true;
   const msg = String(e?.message ?? e ?? 'nieznany błąd');
   const k = sondujWebGL(aktywnySilnik || silnik);
-  const wPracy = dziala && !!aktywnySilnik?.martwy;   // strona już działała: klient dostaje zwykły komunikat i przycisk, a dane techniczne niżej
-  const powod = wPracy ? `${k.contextLost ? 'Karta graficzna przerwała pracę konfiguratora. Zdarza się to po uśpieniu komputera, wygaszeniu ekranu, dłuższej przerwie albo przy bardzo obciążonej karcie.' : 'Konfigurator zatrzymał się z powodu błędu.'} Wygląd kolumny jest zapisany, kliknij „Odśwież”, żeby wrócić.${tryb === 'konstruktor' && JSON.stringify(konstrukcja(stan)) !== zapisane ? ' Niezapisane wymiary konstrukcji trzeba będzie ustawić ponownie.' : ''}` : opisPrzyczyny(msg, k);
+  const wPracy = (dziala || padly.length > 0) && !!aktywnySilnik?.martwy;   // strona już działała: klient dostaje zwykły komunikat i przycisk, a dane techniczne niżej
+  const powod = padly.length ? `Ta przeglądarka nie poradziła sobie z przygotowaniem widoku: ${padly.map(i => NAZWY_W[i]).join(', ')}. Ustawienia są zapisane. Kliknij „Odśwież”, a pokażę lżejszy widok.` : wPracy ? `${k.contextLost ? 'Karta graficzna przerwała pracę konfiguratora. Zdarza się to po uśpieniu komputera, wygaszeniu ekranu, dłuższej przerwie albo przy bardzo obciążonej karcie.' : 'Konfigurator zatrzymał się z powodu błędu.'} Wygląd kolumny jest zapisany, kliknij „Odśwież”, żeby wrócić.${tryb === 'konstruktor' && JSON.stringify(konstrukcja(stan)) !== zapisane ? ' Niezapisane wymiary konstrukcji trzeba będzie ustawić ponownie.' : ''}` : opisPrzyczyny(msg, k);
   $('startTekst').textContent = powod;
 
   const takNie = v => v === true ? 'tak' : v === false ? 'NIE' : String(v ?? '—');
@@ -396,6 +419,7 @@ function blad(e, etap = etapStart) {
     `MAX_FRAGMENT_UNIFORM_VECTORS: ${k.maxFragUniforms ?? '—'} | MAX_VERTEX_UNIFORM_VECTORS: ${k.maxVertUniforms ?? '—'}`,
     `contextLost: ${takNie(k.contextLost)} | gl.getError: ${k.glErr ?? '—'}`,
     ...(aktywnySilnik ? [`Od otwarcia: ${Math.round(performance.now() / 60000)} min | pomiar: ${aktywnySilnik.fence ? 'znaczniki' : 'odczyt piksela'} | przerwy: ${aktywnySilnik.przerwy.join(', ') || 'brak'}`] : []),
+    `Programy odrzucone: ${ciezkie.zle.map(i => NAZWY_W[i]).join(', ') || 'brak'} | procesor: ${cpu || '—'}`,
     `Przeglądarka: ${navigator.userAgent}`,
     `Adres: ${location.href}`,
   ];
@@ -432,27 +456,23 @@ function blad(e, etap = etapStart) {
   const b16 = mk('button', '', 'Tryb 16-bit (mniej pamięci)');
   b16.onclick = () => { location.href = urlZParam({adaptacja: '0', polowka: '1'}); };
   const od = mk('button', '', 'Odśwież');
-  od.onclick = () => location.reload();
+  od.onclick = () => { if (padly.length) location.replace(urlZParam({adaptacja: null, polowka: null})); else location.reload(); };   // te dwa tryby nie pomagają na kompilację, tylko pogarszają obraz
   box.hidden = false;
   if (wPracy) {
-    od.id = 'odswiez'; od.className = 'gl'; kop.className = ''; ak.append(od, kop, bAd, b16);
+    od.id = 'odswiez'; od.className = 'gl'; kop.className = ''; ak.append(od, kop, ...(padly.length ? [] : [bAd, b16]));
     const st = mk('p', '', ''); st.id = 'kartaStan'; st.setAttribute('role', 'status'); box.replaceChildren(ak, st, h1, pre); od.focus();
   } else { ak.append(kop, bAd, b16, od); box.replaceChildren(h1, pre, h2, ul, ak); }
 }
 // Kontekst przepadł (uśpienie, reset sterownika, awaria procesu grafiki). Najpierw silnik i zegary stają, dopiero potem powstaje karta; nic tu nie pyta karty graficznej.
 function utrata(e) {
-  e.preventDefault(); aktywnySilnik?.zakoncz?.(); uspij(); clearInterval(window.__wnIv); window.__wnT = 0; $('toast').classList.remove('jest');
+  e.preventDefault(); padly = [...(aktywnySilnik?.probne ?? [])]; oznaczZle(padly); aktywnySilnik?.zakoncz?.(); uspij(); clearInterval(window.__wnIv); window.__wnT = 0; $('toast').classList.remove('jest');
   blad(new Error('utracony kontekst WebGL (webglcontextlost)'), etapStart);
 }
 // Przeglądarka oddaje kontekst, ale pusty: bez tekstur, buforów i programów. three.js odtworzyłoby je w środku klatki, kompilując shadery w wątku strony
 // (na D3D11 może to zawiesić przeglądarkę), dlatego zdarzenie do niego nie dociera, a powrót idzie przez odświeżenie strony.
 function odzyskanie(e) { e.stopImmediatePropagation(); const p = $('kartaStan'); if (p) p.textContent = 'Karta graficzna znów działa, możesz odświeżyć stronę.'; }
 // Karta od kilkunastu sekund nie kończy zleconej pracy: strona działa dalej, tylko obraz czeka.
-function zajeta(tak) {
-  const t = $('toast'); clearTimeout(toastT); if (!tak) { t.classList.remove('jest'); return; }
-  const b = document.createElement('button'); b.textContent = 'Odśwież stronę'; b.style.cssText = 'margin-left:10px;border:1px solid #ffffff66;background:none;border-radius:7px;padding:4px 10px'; b.onclick = () => location.reload();
-  t.textContent = 'Karta graficzna długo nie odpowiada. Obraz wróci sam, gdy skończy pracę.'; t.append(b); t.classList.add('jest');
-}
+function zajeta(tak) { if (tak) toast('Karta graficzna długo nie odpowiada. Obraz wróci sam, gdy skończy pracę.', 'Odśwież stronę', () => location.reload(), 0); else { clearTimeout(toastT); $('toast').classList.remove('jest'); } }
 
 async function start(zap) {
   window.__appStart = true;
@@ -463,11 +483,12 @@ async function start(zap) {
     etapStart = 'tworzenie silnika WebGL';
     window.start?.etap?.('Tworzę silnik WebGL…', .03);
     c.addEventListener('webglcontextlost', utrata); c.addEventListener('webglcontextrestored', odzyskanie);   // przed three.js, które podpina się w konstruktorze silnika
-    const s = new Silnik(c); aktywnySilnik = s; s.naZmiane = budz; s.naWolna = odRazu; s.naZajeta = zajeta;
+    const s = new Silnik(c); aktywnySilnik = s; s.naZmiane = budz; s.naWolna = odRazu; s.naZajeta = zajeta; s.naProbe = naProbe; s.naZly = i => { oznaczZle([i]); mowione = ''; if (silnik) pokaz(); };
     etapStart = 'wczytywanie tekstur i kompilacja shaderów';
-    const pokoj = stan.tlo === 'odsluch' ? s.wnetrze().then(() => 1, err => { console.warn('Pokój odsłuchowy niedostępny na starcie:', err); return 0; }) : 1;
+    const zPokojem = wykonalny(stan).tlo === 'odsluch', wczytajPokoj = () => s.wnetrze().then(() => 1, err => { console.warn('Pokój odsłuchowy niedostępny na starcie:', err); return 0; });
+    const pokoj = zPokojem && !s.oszczedny ? wczytajPokoj() : 0;   // Opera i Android: dopiero po podstawowych programach, żeby dwie ciężkie kompilacje nie szły naraz
     await s.wczytaj(stan.tlo === 'salon' || stan.tlo === 'odsluch' || !!(FORNIRY[stan.fornir].prosty || FORNIRY[fornirFrontu()].prosty));
-    if (stan.tlo === 'odsluch') { window.start?.etap?.('Wczytuję pokój odsłuchowy…', .05); if (!await pokoj) stan.tlo = 'salon'; }
+    if (zPokojem) { window.start?.etap?.('Wczytuję pokój odsłuchowy…', .05); if (!await (pokoj || wczytajPokoj()) && !ciezkie.zle.includes(1)) stan.tlo = 'salon'; }
     etapStart = 'konfiguracja sceny';
     window.start?.etap?.('Konfiguruję scenę…', .07);
     s.prosty.catch(() => {}).then(() => probki(s.obrazy)).then(() => dispatchEvent(new Event('stan'))); silnik = s; window.silnik = s; s.ustaw(doSilnika());

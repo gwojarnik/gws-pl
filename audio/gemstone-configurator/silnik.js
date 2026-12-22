@@ -147,6 +147,7 @@ const JL = 1, SIG = 1.5;
 const PRZERWA = 1000, PROBA_PO = 30000, ZAJETA_PO = 12000;
 const POZIOMY = [[.4, .2], [.55, .28], [.75, .34], [1, .42], [1, .52], [1, .66], [1, .85]];   // rozdzielczość planu i światła w ruchu
 export class Silnik {
+  static odcisk = trace(1, 1).length + trace(1, 0).length;   // zmienia się razem z shaderem: app.js zapomina wtedy, które warianty nie działały
   constructor(canvas) {
     let powodKontekstu = '';
     const naBladKontekstu = e => { if (e?.statusMessage) powodKontekstu = e.statusMessage; };
@@ -167,6 +168,7 @@ export class Silnik {
     }
     this.r = r;
     this.jestAndroid = /Android/i.test(globalThis.navigator?.userAgent ?? '');
+    this.oszczedny = this.jestAndroid || /OPR\//i.test(globalThis.navigator?.userAgent ?? '');   // programy zawsze jeden po drugim
     this.powodKontekstu = powodKontekstu || null;
     r.autoClear = false; r.setPixelRatio(1);
     const gl = r.getContext();
@@ -257,6 +259,9 @@ export class Silnik {
     // odlozone: zmiana ustawień czeka na wynik próby; glodna: klatka przyszła przed powrotem znacznika;
     // naZmiane, naWolna i naZajeta podpina app.js (budzenie pętli, następna porcja bez czekania na klatkę ekranu, informacja o niereagującej karcie)
     this.martwy = false; this.porcja = this.proba = null; this.nowe = this.odlozone = this.zajeta = this.glodna = this.fenceDziala = false; this.czeka = this.kompiluje = this.nrPrzerwy = this.tPil = 0; this.przerwy = []; this.naZmiane = this.naWolna = this.naZajeta = null;
+    // probne: warianty programu, które się kompilują albo czekają na pierwszy powrót znacznika; gdy kontekst ginie w tym czasie, winny jest wariant.
+    // naProbe(wariant, trwa) i naZly(wariant) podpina app.js, które pamięta to między odświeżeniami.
+    this.probne = new Set(); this.sprawdzone = new Set([0]); this.naProbe = this.naZly = null;
     this.zacznijProbe();   // jeszcze przed kompilacją: jeśli ten znacznik wróci, znaczniki na tym urządzeniu działają i odczyt piksela nie będzie potrzebny
     this.tik = 0; this.okres = 1000 / 60; this.fpsRuch = 0;
     // profil rozdzielczości: ekrany DPR >= 2 startują od 1,5 Mpx; 2,6 Mpx po zmierzeniu szybkiego urządzenia (osobno dla każdego wnętrza) albo w trybie wysokiej jakości
@@ -309,8 +314,7 @@ export class Silnik {
     const listaProg = [[this.mT, 'trace(0)'], [this.mG, 'plan(0)'], [this.mH, 'pamiec'], [this.mF, 'filtr'], [this.mZ, 'zloz'], [this.mA, 'wygladz'], [this.mW, 'wywolaj'], [this.mP, 'pokaz'], ...(this.uAdaptive ? [[this.mAp, 'adaptPrzed'], [this.mAj, 'adaptJas'], [this.mAz, 'adaptZnacz'], [this.mAs, 'adaptStat']] : [])];
     let gotP = 0; window.start?.shader?.(0, listaProg.length);
     // Na Androidzie i Operze najpierw kompilujemy shadery po kolei przy pustym VRAM (z chwilą oddechu dla watchdoga GPU), a dopiero potem wgrywamy tekstury.
-    const oszczednyStart = this.jestAndroid || /OPR\//i.test(globalThis.navigator?.userAgent ?? '');
-    if (oszczednyStart) {
+    if (this.oszczedny) {
       const pauza = this.jestAndroid ? 0 : 20;
       for (const [m, naz] of listaProg) { await this.program(m, naz); window.start?.shader?.(++gotP, listaProg.length); await new Promise(r => setTimeout(r, pauza)); }
       for (const x of wpisyT) await jeden(...x, true);
@@ -359,6 +363,7 @@ export class Silnik {
     if (this.programy[idx]) return this.programy[idx];
     this.wProg ??= {};
     return this.wProg[idx] ??= (async () => {
+      this.zacznijWariant(idx);
       const [a, b] = this.programy[0];
       const T = this.M(trace(wn, zw), {}, {blending: a.blending, blendSrc: a.blendSrc, blendDst: a.blendDst, blendEquation: a.blendEquation, transparent: true});
       const G = this.M(plan(wn, zw), {});
@@ -369,8 +374,12 @@ export class Silnik {
       await this.program(G, `plan(${wn},${zw})`);
       this.programy[idx] = [T, G]; this.pomin = Math.max(this.pomin, 5);
       return this.programy[idx];
-    })().catch(e => { delete this.wProg[idx]; throw e; });
+    })().catch(e => { delete this.wProg[idx]; if (!this.gl.isContextLost()) { this.skonczWariant(idx); this.naZly?.(idx); } throw e; });   // przy utracie kontekstu wariant zostaje w probne, odczyta go app.js
   }
+  zacznijWariant(idx) { if (this.sprawdzone.has(idx) || this.probne.has(idx)) return; this.probne.add(idx); this.naProbe?.(idx, true); }
+  skonczWariant(idx) { if (this.probne.delete(idx)) this.naProbe?.(idx, false); }
+  // karta skończyła pracę programu m, więc wariant działa
+  zaliczWariant(m) { for (const idx of this.probne) if (this.programy[idx]?.[0] === m) { this.sprawdzone.add(idx); this.skonczWariant(idx); } }
   // pokój odsłuchowy wczytuje się dopiero po wybraniu: własne tekstury i własny program
   async wnetrze() {
     return this.wWnetrze ??= (async () => {
@@ -390,7 +399,7 @@ export class Silnik {
     const f = s.fornir, p = PLAN[s.tlo], wnC2 = p.wn ? 1 : p.tlo === 2 ? 2 : 0, zwA = s.zwrotnica === 'podstawa' ? 1 : 0;
     const para = this.programy[wnC2 + zwA * 3] ?? this.programy[wnC2] ?? this.programy[zwA * 3] ?? this.programy[0];
     const wnA = this.programy[wnC2 + zwA * 3] || this.programy[wnC2] ? wnC2 : 0;
-    [this.mT, this.mG] = para; moc = p.tlo === 2 && wnA === 2 ? .25 : 1;
+    [this.mT, this.mG] = para; const iA = this.programy.indexOf(para); this.zacznijWariant(iA); for (const i of this.probne) if (i !== iA && this.programy[i]) this.skonczWariant(i); moc = p.tlo === 2 && wnA === 2 ? .25 : 1;
     if (this.mT !== this.mTbyl || s.tlo !== this.tloByl) { this.mTbyl = this.mT; this.tloByl = s.tlo; this.pomin = Math.max(this.pomin, 5); if (zwA || wnA === 1) this.koszt = Math.max(this.koszt || 40, wnA === 1 ? 150 : 120); }   // wyższy koszt startowy dla zwrotnicy i pokoju odsłuchowego chroni przed watchdogiem GPU w pierwszym przebiegu
     const b = f.wzorzec ? vS : wS; u.uJ.value = b(f.jasny); u.uS.value = b(f.sredni); u.uC.value = b(f.ciemny);
     u.uKon.value = f.kontrast; u.uPor.value = f.pory ?? 1; u.uSmu.value = f.smugi ?? 1; u.uCut.value = f.ark ? 2 : f.prosty ? 1 : 0;
@@ -608,7 +617,7 @@ export class Silnik {
   }
   // to samo z czekaniem na kartę odczytem piksela: blokuje stronę, więc tylko dla testów (testy/test.html, test_k12.py)
   probki(z, start, spp, waga, y0, y1, B = 0) { const t = performance.now(); this.rysujProbki(z, start, spp, waga, y0, y1, B); this.odczyt(z.acc, 0, y0, t, z.w * (y1 - y0) * spp); }
-  odczyt(rt, x, y, t, px) { this.r.readRenderTargetPixels(rt, x, y, 1, 1, this.bufor); this.zmierzKoszt(performance.now() - t, px); }
+  odczyt(rt, x, y, t, px) { this.r.readRenderTargetPixels(rt, x, y, 1, 1, this.bufor); this.zmierzKoszt(performance.now() - t, px); if (this.probne.size) this.zaliczWariant(this.mT); }
   // ms najwyżej 2 s, żeby uśpienie w trakcie porcji nie zepsuło pomiaru na długo; resztka przebiegu (mało pikseli) waży mniej, bo przeważa w niej narzut
   zmierzKoszt(ms, px) { const k = Math.min(ms, 2000) / px * 1e6, w = .3 * (ms > 60 ? 1 : Math.min(1, px * (this.koszt || 0) / 15e6)); this.koszt = this.koszt ? this.koszt * (1 - w) + k * w : k; }
   // ---------- znaczniki karty graficznej: czekanie bez blokowania strony
@@ -617,7 +626,7 @@ export class Silnik {
     const gl = this.gl;
     if (this.fence) {
       const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
-      if (s) { if (this.porcja) gl.deleteSync(this.porcja.s); this.porcja = {s, t, px, nr: this.nrPrzerwy, ms: null}; this.pilnuj(); return; }
+      if (s) { if (this.porcja) gl.deleteSync(this.porcja.s); this.porcja = {s, t, px, nr: this.nrPrzerwy, ms: null, m: this.mT}; this.pilnuj(); return; }
       if (gl.isContextLost()) return; this.fence = false;
     }
     this.odczyt(rt, x, y, t, px);
@@ -633,7 +642,7 @@ export class Silnik {
   porcjaGotowa() {
     const P = this.porcja; if (!P) return true;
     if (P.ms == null) { if (!this.sygnal(P.s)) return false; P.ms = performance.now() - P.t; }
-    this.gl.deleteSync(P.s); this.porcja = null; this.glodna = false; if (P.nr === this.nrPrzerwy) this.zmierzKoszt(Math.max(P.ms - 4, P.ms / 2), P.px); return true;   // 4 ms: tyle wraca sam pusty znacznik
+    this.gl.deleteSync(P.s); this.porcja = null; this.glodna = false; if (this.probne.size) this.zaliczWariant(P.m); if (P.nr === this.nrPrzerwy) this.zmierzKoszt(Math.max(P.ms - 4, P.ms / 2), P.px); return true;   // 4 ms: tyle wraca sam pusty znacznik
   }
   // klatka bez pracy, bo karta nie skończyła poprzedniej. Uśpienie nie wlicza się do czekania (najwyżej 100 ms na klatkę).
   czekaj(dt) {
@@ -793,14 +802,14 @@ export class Silnik {
   // Gdy znaczniki na urządzeniu nie działają od startu, zostaje odczyt jednego piksela co 4 klatki, który czeka na kartę graficzną.
   zmierz(t0, ms, dwie) {
     const gl = this.gl, cpu = performance.now() - t0;
-    if (this.fence) { const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (s) { this.znaczniki.push({s, t: performance.now(), ms, cpu, dwie}); return; } if (gl.isContextLost()) return; this.fence = false; }
+    if (this.fence) { const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (s) { this.znaczniki.push({s, t: performance.now(), ms, cpu, dwie, m: this.mT}); return; } if (gl.isContextLost()) return; this.fence = false; }
     if (this.nr % 4 === 0) this.r.readRenderTargetPixels(this.w1.acc, 0, 0, 1, 1, this.bufor);   // fallback: czekanie co 4 klatki ogranicza kolejkę pracy karty
     if (!this.staly) this.tempo(ms, performance.now() - t0, cpu, dwie);
   }
   sprawdzZnaczniki() {
     while (this.znaczniki.length) {
       const z = this.znaczniki[0]; if (!this.sygnal(z.s)) return;   // spóźniony znacznik (karta po uśpieniu) po prostu czeka: przejście na odczyt piksela blokowałoby stronę do odpowiedzi karty
-      this.gl.deleteSync(z.s); this.znaczniki.shift();
+      this.gl.deleteSync(z.s); this.znaczniki.shift(); if (this.probne.size) this.zaliczWariant(z.m);
       if (this.tryb === 'ruch' && !this.staly) this.tempo(z.ms, performance.now() - z.t, z.cpu, z.dwie);
     }
   }
