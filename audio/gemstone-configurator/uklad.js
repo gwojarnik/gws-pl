@@ -127,7 +127,7 @@ function lista() {
   const sk = new Skrzydlo(sz, u, 'pr'); sk.karta = ka; sk.poZmianie = s => { if (ka.hidden) return; if (s === 'zwiniety') zamknij(); else { kotw = sz.querySelector(`.wiersz[data-k="${teraz}"]`); ustawKarte(); } }; skrz = [sk]; const wy = sk.wyjdz.bind(sk); sk.wyjdz = () => { if (ka.hidden) wy(); };   // otwarta karta trzyma panel
   const gp = sz.querySelector('.pk'), punktyJak = v => { U.classList.toggle('bez', !v); gp.setAttribute('aria-checked', v); widac = v; try { localStorage.setItem('gws-punkty', v ? '1' : '0'); } catch {} };
   let widac = true; try { widac = localStorage.getItem('gws-punkty') !== '0'; } catch {} punktyJak(widac); gp.onclick = () => punktyJak(!widac);
-  let zyje = true; const petla = () => { if (!zyje) return; requestAnimationFrame(petla); const s = window.silnik; if (!s?.bryla || s.stoi) return; punkty(s); };
+  // punkty przesuwa pętla z app.js (window.uklad.klatka), więc gdy obraz stoi, one też nie liczą się w kółko
   function punkty(s) {
     const q = konf.stan(), g = q.glebokosc / 2, t = s.mT.uniforms, G = s.bryla, W = main.clientWidth, H = main.clientHeight, [c, n] = [Math.cos(s.widok.obrot), Math.sin(s.widok.obrot)], b = q.szerokosc / 2;
     const zwP = q.zwrotnica === 'podstawa';
@@ -137,8 +137,8 @@ function lista() {
       const v = obr(nn, 0), dl = Math.hypot(...d), wid = -(v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / dl / Math.hypot(...nn); e.classList.toggle('niema', z < 50 || wid < .12 || X < 0 || X > W || Y < 0 || Y > H); e.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px)`; }
     if (!ka.hidden && kotw.classList.contains('pkt') && !kotw.classList.contains('niema')) ustawKarte();   // karta idzie za punktem, gdy obracasz kolumnę
   }
-  petla();
-  return {wciecia: () => ({pr: szer(sk) + (!ka.hidden && sk.stan === 'staly' && main.clientWidth < 1200 ? ka.offsetWidth : 0)}), naTryb: t => { kon(t); if (t === 'klient' && KON.includes(teraz)) zamknij(); }, esc: () => { zamknij(); bezPomocy(); }, punkty: () => gp.click(), karta: ustawKarte, sprzataj() { zyje = false; },
+  window.uklad.klatka = s => { if (s.bryla) punkty(s); }; window.silnik?.naZmiane?.();
+  return {wciecia: () => ({pr: szer(sk) + (!ka.hidden && sk.stan === 'staly' && main.clientWidth < 1200 ? ka.offsetWidth : 0)}), naTryb: t => { kon(t); if (t === 'klient' && KON.includes(teraz)) zamknij(); }, esc: () => { zamknij(); bezPomocy(); }, punkty: () => gp.click(), karta: ustawKarte, sprzataj() { window.uklad.klatka = null; },
     klik: e => { if (!ka.hidden && !wewnatrz(ka, e) && !e.composedPath?.().some(n => n?.matches?.('.wiersz,.pkt')) && !e.target.closest?.('.wiersz,.pkt') && e.target.id !== 'plotno') zamknij(); }};
 }
 

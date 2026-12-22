@@ -140,6 +140,11 @@ const tenSamKadr = (a, b) => !!a && !!b && ['cam', 'R', 'U', 'F', 'dol', 'rot'].
 export const HDRI = 0, HDRI_K = 1.1096;
 export const NOZKI = {odsprzegajace: 1, kolce: 2, smukle: 3};
 const JL = 1, SIG = 1.5;
+// Bezczynność, uśpienie komputera i zawieszona karta. Silnik nigdy nie czeka na kartę w sposób, który blokuje stronę: każda porcja pracy dostaje
+// znacznik gl.fenceSync, a następna rusza dopiero, gdy znacznik wróci. Po skończonym zdjęciu silnik nie wysyła do karty nic (patrz spoczynek).
+// PRZERWA: taki odstęp między klatkami to przerwa (uśpienie, ukryta karta, śpiąca pętla), więc pomiary sprzed niej przepadają, a zegary się przesuwają.
+// PROBA_PO: po tak długiej przerwie najpierw pusty znacznik; dopóki karta nie odpowie, nie dostaje żadnej pracy. ZAJETA_PO: po tylu ms czekania app.js pokazuje informację.
+const PRZERWA = 1000, PROBA_PO = 30000, ZAJETA_PO = 12000;
 const POZIOMY = [[.4, .2], [.55, .28], [.75, .34], [1, .42], [1, .52], [1, .66], [1, .85]];   // rozdzielczość planu i światła w ruchu
 export class Silnik {
   constructor(canvas) {
@@ -247,7 +252,13 @@ export class Silnik {
     // regulator klatek ruchu (tempo): sufit to najwyższy dozwolony poziom, pomin = ile najbliższych pomiarów pominąć
     this.sufit = POZIOMY.length - 1; this.pomin = 5; this.wolne = 0; this.spokojP = this.spokojS = 0; this.kara = 0; this.podniesiony = -1e9; this.dziennik = [];
     // znaczniki synchronizacji WebGL2: pomiar pracy karty graficznej w ruchu bez blokowania (fallback: odczyt piksela co 4 klatki)
-    this.gl = gl; this.fence = typeof gl.fenceSync === 'function'; this.znaczniki = []; this.tik = 0; this.okres = 1000 / 60; this.fpsRuch = 0;
+    this.gl = gl; this.fence = typeof gl.fenceSync === 'function'; this.znaczniki = [];
+    // martwy: kontekst przepadł, silnik nie dotknie już karty; porcja: znacznik porcji zdjęcia w toku; proba: znacznik próby po przerwie; nowe: gotowy obraz czeka na pokazanie;
+    // odlozone: zmiana ustawień czeka na wynik próby; glodna: klatka przyszła przed powrotem znacznika;
+    // naZmiane, naWolna i naZajeta podpina app.js (budzenie pętli, następna porcja bez czekania na klatkę ekranu, informacja o niereagującej karcie)
+    this.martwy = false; this.porcja = this.proba = null; this.nowe = this.odlozone = this.zajeta = this.glodna = this.fenceDziala = false; this.czeka = this.kompiluje = this.nrPrzerwy = this.tPil = 0; this.przerwy = []; this.naZmiane = this.naWolna = this.naZajeta = null;
+    this.zacznijProbe();   // jeszcze przed kompilacją: jeśli ten znacznik wróci, znaczniki na tym urządzeniu działają i odczyt piksela nie będzie potrzebny
+    this.tik = 0; this.okres = 1000 / 60; this.fpsRuch = 0;
     // profil rozdzielczości: ekrany DPR >= 2 startują od 1,5 Mpx; 2,6 Mpx po zmierzeniu szybkiego urządzenia (osobno dla każdego wnętrza) albo w trybie wysokiej jakości
     this.jakosc = 'auto'; this.szybkie = {}; this.czas32 = null;
     // wycinki: mała zmiana (kolor terminali, nóżek, maskownicy, forniru) przelicza tylko prostokąty zmienionych części gotowego zdjęcia
@@ -259,10 +270,10 @@ export class Silnik {
   }
   // karta urządzenia do ?diag=1 i ekranu błędu (po webglcontextlost wraca do wartości zapamiętanych przy starcie)
   kartaUrzadzenia() {
-    const gl = this.gl, lost = gl.isContextLost(), ks = this.kartaStala ?? {};
+    const gl = this.gl, utracony = gl.isContextLost(), lost = this.martwy || utracony, ks = this.kartaStala ?? {};
     const safe = (fn, fb) => { if (lost) return fb ?? 'utracony kontekst'; try { return fn(); } catch (e) { return fb ?? `błąd: ${e?.message ?? e}`; } };
     return {karta: ks.karta ?? safe(() => gl.getParameter(gl.RENDERER)), producent: ks.producent ?? safe(() => gl.getParameter(gl.VENDOR)), webgl: ks.webgl ?? safe(() => gl.getParameter(gl.VERSION)),
-      isWebGL2: ks.isWebGL2 ?? !!this.r.capabilities.isWebGL2, contextLost: lost, glErr: safe(() => gl.getError(), 'utracony kontekst'),
+      isWebGL2: ks.isWebGL2 ?? !!this.r.capabilities.isWebGL2, contextLost: utracony, glErr: safe(() => gl.getError(), utracony ? 'utracony kontekst' : 'nie sprawdzano'),
       extFloat: ks.extFloat ?? safe(() => !!gl.getExtension('EXT_color_buffer_float')), extFloatBlend: ks.extFloatBlend ?? safe(() => !!gl.getExtension('EXT_float_blend')), extHalf: ks.extHalf ?? safe(() => !!gl.getExtension('EXT_color_buffer_half_float')),
       typBufora: this.typ === THREE.FloatType ? 'FloatType' : 'HalfFloatType', typBuforaBlad: this.typBuforaBlad, adaptacja: this.uAdaptive, hdri: this.mT.uniforms.uHdri.value, hdriBlad: this.hdriBlad, shaderBlad: this.shaderBlad,
       maxTex: ks.maxTex ?? safe(() => gl.getParameter(gl.MAX_TEXTURE_SIZE)), maxJedn: ks.maxJedn ?? safe(() => gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS)),
@@ -328,7 +339,7 @@ export class Silnik {
     const maly = (m.fragmentShader?.length ?? 0) < 8000;
     if (maly) { this.r.compile(sc, this.orto); sprawdzProgram(); return Promise.resolve(); }
     if (safari) return new Promise((ok, zle) => setTimeout(() => { try { this.r.compile(sc, this.orto); sprawdzProgram(); ok(); } catch (e) { zle(e); } }, 0));
-    let tm = 0;
+    let tm = 0; this.kompiluje++;   // w trakcie kompilacji karta może długo nie odpowiadać i nie jest to awaria
     const limitMs = /OPR\//i.test(ua) && nazwa !== 'trace(0)' ? 120000 : 60000;
     return Promise.race([
       this.r.compileAsync(sc, this.orto).then(() => { clearTimeout(tm); sprawdzProgram(); }),
@@ -340,7 +351,7 @@ export class Silnik {
           zle(new Error(this.shaderBlad));
         }, limitMs);
       })
-    ]).finally(() => clearTimeout(tm));
+    ]).finally(() => { clearTimeout(tm); this.kompiluje--; });
   }
   // wariant programu dla (wn: 0=studio, 1=odsłuch, 2=salon; zw: 0=ukryta, 1=odsłonięta zwrotnica w podstawie) — ładowany leniwie przy pierwszym wyborze
   async wariantProg(wn, zw) {
@@ -433,7 +444,8 @@ export class Silnik {
     t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 1; return t;
   }
   rozmiar(w, h, dpr, dol = 0) {     // dol: wysokość paska zasłaniającego dół kadru
-    this.zas = dol / h; this.wym = [w, h, dpr]; this.przelicz(); this.ruszono();
+    if (this.martwy) return;
+    this.zas = dol / h; this.wym = [w, h, dpr]; if (this.poDlugiej()) this.limitTeraz = null; else this.przelicz(); this.ruszono();   // po długiej przerwie bufory zmienia dopiero klatka ruchu, już po próbie karty
   }
   // limit pikseli bufora: 2,6 Mpx, na ekranach DPR >= 2 najpierw 1,5 Mpx, na Androidzie 0,55 Mpx (lub 0,40 Mpx przy RAM <= 4 GB)
   limit() {
@@ -453,6 +465,9 @@ export class Silnik {
     this.szybkie[this.s.tlo] = ms * this.maks / 32 * 2.6e6 / px <= 8000;
   }
   ruszono() {   // zeZdjecia: ruch zaczyna od gotowego światła
+    if (this.martwy) return;
+    this.naZmiane?.();   // budzi pętlę w app.js
+    if (this.tryb === 'zdjecie' && this.poDlugiej()) { this.odlozone = true; return; }   // po długiej przerwie planowanie czeka na próbę karty, bo mapaId() odczytuje piksele
     // sama zmiana koloru części przy tym samym kadrze: zdjęcie zostaje, liczą się wycinki; zmiana bryły lub sceny: zdjęcie zostaje, nowe liczy się w drugim buforze
     if (this.tryb === 'zdjecie' && (this.wycinkiWl && this.planujWycinki() || this.planujDomkniecie())) return;
     this.doRuchu();
@@ -513,7 +528,7 @@ export class Silnik {
         for (const r of R) { this.pas(S.acc, r, S); this.rysT(S, ad); zrob += r[2] * r[3] * spp; }
         if (ad) for (const r of R) this.dolicz(S, start, spp, r);
       }
-      if (zrob) { this.r.readRenderTargetPixels(S.acc, W.prost[0][0], W.prost[0][1], 1, 1, this.bufor); const k = (performance.now() - t) / zrob * 1e6; this.koszt = this.koszt ? this.koszt * .7 + k * .3 : k; }
+      if (zrob) this.zlec(S.acc, W.prost[0][0], W.prost[0][1], t, zrob);
     } finally { this.bezPasa(S); this.r.setScissorTest(false); }
     if (W.k > P.length) { this.wycinek = null; S.klucz = this.klucz; this.ostatniWycinek = {prost: W.prost, liczba: W.liczba, grupy: W.grupy, przebiegi: P.length + (this.y ? 1 : 0), n: this.n, ms: performance.now() - W.t0, planMs: W.planMs}; }
   }
@@ -544,15 +559,16 @@ export class Silnik {
       if (gl.getError() === gl.OUT_OF_MEMORY) { this.domkWl = false; this.domkBlad = 'brak pamięci karty graficznej na drugi bufor'; console.warn('drugi bufor wyłączony:', this.domkBlad); this.doRuchu(); return; }
     }
     this.kamera(F.w, F.h); D.klatki++;
-    const bD = this.jestAndroid ? Math.min(BUDZET_DOMK, 8) : BUDZET_DOMK, bLim = this.jestAndroid ? 9e6 : 30e6, budzet = bD * 1e6 / (this.koszt || 12), cala = F.w * F.h; let zrob = 0;
+    const bD = this.jestAndroid ? Math.min(BUDZET_DOMK, 8) : BUDZET_DOMK, bLim = this.jestAndroid ? 9e6 : 30e6, budzet = bD * 1e6 / (this.koszt || 12), cala = F.w * F.h, tP = performance.now(); let zrob = 0;
     while (zrob < budzet) {
       let start, spp;
       if (D.przebiegi) { if (D.k >= D.przebiegi.length) break; [start, spp] = D.przebiegi[D.k]; }
       else { if (!D.y && (D.n >= D.cel || D.n >= 10 && performance.now() - D.t0 > 2500)) break; start = D.n; spp = D.y ? D.spp : D.spp = Math.max(1, Math.min(this.adaptuje(F) && D.n >= N_MIN ? SPP_ADAPT : 4, Math.floor(bLim / (this.koszt || 12) / cala))); }
       const y1 = Math.min(F.h, D.y + Math.max(8, Math.ceil((budzet - zrob) / spp / F.w)));
-      this.probki(F, start, spp, spp / (start + spp), D.y, y1, D.k); zrob += F.w * (y1 - D.y) * spp; D.porcje++; D.y = y1;
+      this.rysujProbki(F, start, spp, spp / (start + spp), D.y, y1, D.k); zrob += F.w * (y1 - D.y) * spp; D.porcje++; D.y = y1;
       if (y1 === F.h) { D.y = 0; F.przebiegi.push([start, spp]); D.n = start + spp; D.k++; }
     }
+    if (zrob) this.zlec(F.acc, 0, 0, tP, zrob);
     const gotowe = D.przebiegi ? D.k >= D.przebiegi.length : !D.y && (D.n >= D.cel || D.n >= 10 && performance.now() - D.t0 > 2500);
     if (gotowe) this.zamien(t);
   }
@@ -581,17 +597,67 @@ export class Silnik {
     const kraw = asp * TAN * 4150; u.uLewa.value = V(-kraw - 110, -kraw + 590, this.lewa);
   }
   rys(m, rt) { this.plat.material = m; this.r.setRenderTarget(rt); this.r.render(this.scena, this.orto); }
-  // dokłada próbki do pasa wierszy y0..y1 i mierzy czas karty graficznej
+  // dokłada próbki do pasa wierszy y0..y1; koniec pracy karty i jej czas mierzy zlec()
   // B: liczba pełnych przebiegów przed tym (partii próbek, potrzebna do wariancji); y0 = 0 to początek przebiegu, wtedy ocena zbieżności całego kadru
-  probki(z, start, spp, waga, y0, y1, B = 0) {
-    const u = this.mT.uniforms, t = performance.now(), ad = this.adaptuje(z); u.uStart.value = start; u.uSpp.value = spp; this.mT.blendAlpha = waga;
+  rysujProbki(z, start, spp, waga, y0, y1, B = 0) {
+    const u = this.mT.uniforms, ad = this.adaptuje(z); u.uStart.value = start; u.uSpp.value = spp; this.mT.blendAlpha = waga;
     if (ad && y0 === 0) this.ocen(z, start, B, [0, 0, z.w, z.h]);
     z.acc.scissorTest = true; z.acc.scissor.set(0, y0, z.w, y1 - y0); z.acc.viewport.set(0, 0, z.w, z.h);
     this.rysT(z, ad); if (ad) this.dolicz(z, start, spp, [0, y0, z.w, y1 - y0]);
     this.bezPasa(z); this.r.setScissorTest(false);
-    this.r.readRenderTargetPixels(z.acc, 0, y0, 1, 1, this.bufor);
-    const k = (performance.now() - t) / (z.w * (y1 - y0) * spp) * 1e6; this.koszt = this.koszt ? this.koszt * .7 + k * .3 : k;
   }
+  // to samo z czekaniem na kartę odczytem piksela: blokuje stronę, więc tylko dla testów (testy/test.html, test_k12.py)
+  probki(z, start, spp, waga, y0, y1, B = 0) { const t = performance.now(); this.rysujProbki(z, start, spp, waga, y0, y1, B); this.odczyt(z.acc, 0, y0, t, z.w * (y1 - y0) * spp); }
+  odczyt(rt, x, y, t, px) { this.r.readRenderTargetPixels(rt, x, y, 1, 1, this.bufor); this.zmierzKoszt(performance.now() - t, px); }
+  // ms najwyżej 2 s, żeby uśpienie w trakcie porcji nie zepsuło pomiaru na długo; resztka przebiegu (mało pikseli) waży mniej, bo przeważa w niej narzut
+  zmierzKoszt(ms, px) { const k = Math.min(ms, 2000) / px * 1e6, w = .3 * (ms > 60 ? 1 : Math.min(1, px * (this.koszt || 0) / 15e6)); this.koszt = this.koszt ? this.koszt * (1 - w) + k * w : k; }
+  // ---------- znaczniki karty graficznej: czekanie bez blokowania strony
+  // zamyka porcję pracy (px pikselopróbek wysłanych od chwili t) znacznikiem; bez działających znaczników zostaje odczyt piksela
+  zlec(rt, x, y, t, px) {
+    const gl = this.gl;
+    if (this.fence) {
+      const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush();
+      if (s) { if (this.porcja) gl.deleteSync(this.porcja.s); this.porcja = {s, t, px, nr: this.nrPrzerwy, ms: null}; this.pilnuj(); return; }
+      if (gl.isContextLost()) return; this.fence = false;
+    }
+    this.odczyt(rt, x, y, t, px);
+  }
+  sygnal(s) { const gl = this.gl; if (gl.getSyncParameter(s, gl.SYNC_STATUS) !== gl.SIGNALED) return false; this.fenceDziala = true; this.czeka = 0; if (this.zajeta) { this.zajeta = false; this.naZajeta?.(false); } return true; }
+  // krótki zegar mierzy koniec porcji dokładniej niż klatki ekranu (co 17 ms); po 1,5 s przestaje, dalej pyta już tylko klatka
+  pilnuj() {
+    if (this.tPil) return;
+    const krok = () => { this.tPil = 0; const P = this.porcja; if (!P || P.ms != null || this.martwy) return;
+      if (this.sygnal(P.s)) { P.ms = performance.now() - P.t; if (this.glodna) this.naWolna?.(); } else if (performance.now() - P.t < 1500) this.tPil = setTimeout(krok, 2); };
+    this.tPil = setTimeout(krok, 2);
+  }
+  porcjaGotowa() {
+    const P = this.porcja; if (!P) return true;
+    if (P.ms == null) { if (!this.sygnal(P.s)) return false; P.ms = performance.now() - P.t; }
+    this.gl.deleteSync(P.s); this.porcja = null; this.glodna = false; if (P.nr === this.nrPrzerwy) this.zmierzKoszt(Math.max(P.ms - 4, P.ms / 2), P.px); return true;   // 4 ms: tyle wraca sam pusty znacznik
+  }
+  // klatka bez pracy, bo karta nie skończyła poprzedniej. Uśpienie nie wlicza się do czekania (najwyżej 100 ms na klatkę).
+  czekaj(dt) {
+    if (this.kompiluje) return; this.czeka += Math.min(dt, 100);
+    if (!this.fenceDziala && this.czeka > 3000) {   // znacznik nie wrócił ani razu od startu: to urządzenie ich nie obsługuje. Po choćby jednym powrocie nigdy tu nie wchodzimy.
+      this.zwolnijZnaczniki(); this.fence = false; this.czeka = 0; console.warn('gl.fenceSync nie odpowiada, pomiar przez odczyt piksela');
+    } else if (this.czeka > ZAJETA_PO && !this.zajeta) { this.zajeta = true; this.naZajeta?.(true); }
+  }
+  zacznijProbe() {
+    if (!this.fence || this.proba) return; const gl = this.gl, s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); if (s) this.proba = {s, t: performance.now()};
+  }
+  poDlugiej() { return !!this.tPop && performance.now() - this.tPop > PROBA_PO || !!this.proba && !!this.tPop; }
+  // dt ms bez klatek: zegary ustawione przed przerwą przesuwają się o nią, żeby nic nie „przeskoczyło”, a rozpoczęte pomiary przepadają
+  poPrzerwie(t, dt) {
+    const d = x => x != null && x <= t - dt + 1 ? x + dt : x; this.nrPrzerwy++; this.zwolnijRuch(); this.tRuch = null; this.pomin = Math.max(this.pomin, 5);
+    this.czas = d(this.czas); this.start = d(this.start); this.t0 = d(this.t0); for (const x of [this.wycinek, this.domk]) if (x) x.t0 = d(x.t0);
+    if (dt > PROBA_PO || this.odlozone) { this.zacznijProbe(); this.notuj(`przerwa ${Math.round(dt / 1000)} s`); }
+  }
+  notuj(co) { this.przerwy.push(`${new Date().toLocaleTimeString('pl-PL')} ${co}`); if (this.przerwy.length > 8) this.przerwy.shift(); }   // widoczne w ?diag=1 i w raporcie błędu
+  // Nic do policzenia ani pokazania: app.js przestaje wtedy prosić o klatki, więc karta i procesor mają wolne aż do ruszono().
+  get spoczynek() { return this.tryb === 'zdjecie' && this.n >= this.maks && this.pokazane > 0 && this.mix >= 1 && !(this.wycinek || this.domk || this.porcja || this.proba || this.nowe || this.odlozone || this.znaczniki.length); }
+  // Utracony kontekst: silnik kończy pracę i żadna metoda nie dotknie już karty. Powrót tylko przez odświeżenie strony, bo w miejscu
+  // wszystkie shadery kompilowałyby się naraz w wątku strony (16 kompilacji w jednej klatce), co na wolnym kompilatorze D3D11 może ją zawiesić.
+  zakoncz() { this.martwy = this.stoi = true; clearTimeout(this.tPil); this.tPil = 0; this.znaczniki = []; this.porcja = this.proba = this.wycinek = this.domk = this.przenik = null; this.nowe = this.odlozone = false; }
   wywolaj(z, n) {
     const F = this.mF.uniforms, W = this.mW.uniforms, T = z.acc.textures; let [a, b] = [T[0], T[1]];
     F.t2.value = T[2]; F.t3.value = T[3]; W.uStopa.value = this.mT.uniforms.uTlo.value === 2 ? .25 : 1; const sig = (this.mT.uniforms.uTlo.value === 2 ? 4.6 : 3.2) / Math.sqrt(n); F.uWl.value = Math.min(1, n / 32); F.uPer.value = false;
@@ -665,10 +731,19 @@ export class Silnik {
     const A = this.mA.uniforms; A.tC.value = z.c.texture; A.tH.value = zeS ? S.ldr.texture : z.t[0].texture; A.g1.value = g1; A.uCap.value = !hist ? 0 : z.zmiana ? 2 : rusza ? 7 : this.cisza < 5 ? 4 : 24; A.uKl.value = rusza || this.cisza < 5 ? 1.1 : 0; A.uStart0.value = zeS ? 12 : 0; this.rys(this.mA, z.t[1]); z.t.reverse();
     z.prev = K; z.ost = this.nr; z.zmiana = false;
   }
-  klatka(t) {                           // wołane co klatkę; zwraca postęp 0..1
-    if (this.stoi) return 1;
-    const dt = t - (this.tPop ?? t); this.tPop = t; this.tik++; if (dt >= 3) this.okres = Math.min(this.okres, dt);   // okres odświeżania ekranu: najkrótszy odstęp między klatkami
-    this.znaczniki.length && this.sprawdzZnaczniki();
+  klatka(t, poza = false) {             // wołane co klatkę (poza: między klatkami ekranu, zaraz po powrocie znacznika); zwraca postęp 0..1
+    if (this.stoi || this.martwy) return 1;
+    if (this.gl.isContextLost()) return 0;   // zaraz przyjdzie webglcontextlost
+    const dt = t - (this.tPop ?? t); this.tPop = t; this.tik++;
+    if (!poza) { const e = t - (this.tEkr ?? t); this.tEkr = t; if (e >= 3) this.okres = Math.min(this.okres, e); }   // okres odświeżania ekranu: najkrótszy odstęp między klatkami
+    if (dt > PRZERWA || this.odlozone && !this.proba) this.poPrzerwie(t, dt);
+    if (this.proba && this.fence) {
+      if (!this.sygnal(this.proba.s)) { this.czekaj(dt); return 0; }
+      if (this.przerwy.length) this.notuj(`karta odpowiada po ${Math.round(performance.now() - this.proba.t)} ms`);
+      this.gl.deleteSync(this.proba.s);
+    }
+    this.proba = null; if (this.odlozone) { this.odlozone = false; this.ruszono(); }
+    this.znaczniki.length && this.sprawdzZnaczniki(); const wolna = this.porcjaGotowa();
     const S = this.zestawy.still;
     if (this.tryb === 'ruch') {
       this.cisza = this.brudne ? 0 : this.cisza + 1;
@@ -678,7 +753,7 @@ export class Silnik {
       }
       const ciagly = this.tPoprz === this.tik - 1; this.tPoprz = this.tik;
       if (!ciagly) { this.pomin = Math.max(this.pomin, 2); this.tRuch = null; }   // początek ruchu: karta może jeszcze kończyć porcję zdjęcia
-      if (this.znaczniki.length >= 3) return 0;   // karta graficzna nie skończyła trzech poprzednich klatek: nie dokładamy jej pracy
+      if (this.znaczniki.length >= 3) { this.czekaj(dt); return 0; }   // karta graficzna nie skończyła trzech poprzednich klatek: nie dokładamy jej pracy
       // odstęp między narysowanymi klatkami ruchu: przy kolejce ograniczonej do 3 klatek pokazuje, ile klatek na sekundę karta naprawdę daje
       const ms = this.tRuch == null ? null : t - this.tRuch; this.tRuch = t;
       if (ms) { const f = 1000 / Math.max(ms, 1); this.fpsRuch = this.fpsRuch ? this.fpsRuch * .9 + f * .1 : f; }   // FPS w ruchu (średnia krocząca)
@@ -691,6 +766,7 @@ export class Silnik {
       this.zmierz(t0, ms, dwie);
       return 0;
     }
+    if (!wolna) { this.glodna = true; this.czekaj(dt); return this.domk?.swieze ? (this.domk.n ?? 0) / this.maks : this.n / this.maks; }   // poprzednia porcja zdjęcia jeszcze się liczy
     if (this.wycinek) {                 // wycinki mają pierwszeństwo przed dalszym próbkowaniem; na ekranie zostaje poprzednie zdjęcie
       const W = this.wycinek; this.krokWycinka();
       if (!this.wycinek) { if (this.pokazane) { this.wywolaj(S, this.n); this.pokazane = this.n; this.naEkran(); } this.domknijPo(W); }
@@ -698,40 +774,38 @@ export class Silnik {
     }
     if (this.domk) {                    // domknięcie w drugim buforze: zdjęcie główne czeka (bez nowych próbek), na ekranie zostaje bez zmian
       const D = this.domk; this.krokDomkniecia(t);
-      if (this.domk || D.swieze) { if (this.pokazane) { const m = Math.min(1, (t - this.t0) / 420 + .04); if (m !== this.mix) { this.mix = m; this.naEkran(); } } }
+      if (this.domk || D.swieze) { if (this.pokazane) { const m = Math.min(1, (t - this.t0) / 420 + .04); if (m !== this.mix || this.nowe) { this.mix = m; this.nowe = false; this.naEkran(); } } }
       return D.swieze && this.domk ? (D.n ?? 0) / this.maks : this.n / this.maks;
     }
     if (this.n < this.maks) {
-      const px = 30e6 / (this.koszt || 12), cala = S.w * S.h, spp = this.y ? this.spp : Math.max(1, Math.min(this.adaptuje(S) && this.n >= N_MIN ? SPP_ADAPT : 4, Math.floor(px / cala))); this.spp = spp;
+      const tP = performance.now(), px = 30e6 / (this.koszt || 12), cala = S.w * S.h, spp = this.y ? this.spp : Math.max(1, Math.min(this.adaptuje(S) && this.n >= N_MIN ? SPP_ADAPT : 4, Math.floor(px / cala))); this.spp = spp;
       const y1 = Math.min(S.h, this.y + Math.max(8, Math.ceil(px / spp / S.w)));
-      this.probki(S, this.n, spp, spp / (this.n + spp), this.y, y1, S.przebiegi?.length ?? 0); this.y = y1;
+      this.rysujProbki(S, this.n, spp, spp / (this.n + spp), this.y, y1, S.przebiegi?.length ?? 0); this.zlec(S.acc, 0, this.y, tP, S.w * (y1 - this.y) * spp); this.y = y1;
       if (y1 === S.h) { this.y = 0; S.przebiegi?.push([this.n, spp]); this.n += spp;
         if (!this.n32 && this.n >= 32) { this.n32 = true; this.czas32 = {ms: performance.now() - this.start, tlo: this.s.tlo, px: S.w * S.h}; this.ocenProfil(this.czas32.ms, this.czas32.px); }
-        if ((this.n >= 32 || this.n >= 10 && t - this.start > 5000) && (this.n >= this.pokazane * 1.4 || this.n >= this.maks)) { this.wywolaj(S, this.n); this.pokazane = this.n; if (!this.mix) this.t0 = t; }
+        if ((this.n >= 32 || this.n >= 10 && t - this.start > 5000) && (this.n >= this.pokazane * 1.4 || this.n >= this.maks)) { this.wywolaj(S, this.n); this.pokazane = this.n; this.nowe = true; if (!this.mix) this.t0 = t; }
         if (this.n >= this.maks) this.ostatniaAdapt = {wl: this.adaptuje(S), ms: performance.now() - this.start, tlo: this.s.tlo, px: S.w * S.h}; }
     }
-    if (this.pokazane) { const m = Math.min(1, (t - this.t0) / 420 + .04); if (m !== this.mix || this.pokazane === this.n) { this.mix = m; this.naEkran(); } }
+    if (this.pokazane) { const m = Math.min(1, (t - this.t0) / 420 + .04); if (m !== this.mix || this.nowe) { this.mix = m; this.nowe = false; this.naEkran(); } }   // gotowe zdjęcie idzie na ekran raz, nie co klatkę
     return this.n / this.maks;
   }
   // Pomiar klatki ruchu bez blokowania: znacznik gl.fenceSync sprawdzany w kolejnych klatkach.
-  // Bez WebGL2 (albo gdy znaczniki nie przychodzą) zostaje odczyt jednego piksela co 4 klatki, który czeka na kartę graficzną.
+  // Gdy znaczniki na urządzeniu nie działają od startu, zostaje odczyt jednego piksela co 4 klatki, który czeka na kartę graficzną.
   zmierz(t0, ms, dwie) {
     const gl = this.gl, cpu = performance.now() - t0;
-    if (this.fence) { const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (s) { this.znaczniki.push({s, t: performance.now(), ms, cpu, dwie}); return; } this.fence = false; }
+    if (this.fence) { const s = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (s) { this.znaczniki.push({s, t: performance.now(), ms, cpu, dwie}); return; } if (gl.isContextLost()) return; this.fence = false; }
     if (this.nr % 4 === 0) this.r.readRenderTargetPixels(this.w1.acc, 0, 0, 1, 1, this.bufor);   // fallback: czekanie co 4 klatki ogranicza kolejkę pracy karty
     if (!this.staly) this.tempo(ms, performance.now() - t0, cpu, dwie);
   }
   sprawdzZnaczniki() {
-    const gl = this.gl, teraz = performance.now();
     while (this.znaczniki.length) {
-      const z = this.znaczniki[0], gotowy = gl.getSyncParameter(z.s, gl.SYNC_STATUS) === gl.SIGNALED;
-      if (!gotowy && teraz - z.t < 1500) break;
-      gl.deleteSync(z.s); this.znaczniki.shift();
-      if (!gotowy) { this.zwolnijZnaczniki(); this.fence = false; console.warn('gl.fenceSync nie odpowiada, pomiar przez odczyt piksela'); return; }
-      if (this.tryb === 'ruch' && !this.staly) this.tempo(z.ms, teraz - z.t, z.cpu, z.dwie);
+      const z = this.znaczniki[0]; if (!this.sygnal(z.s)) return;   // spóźniony znacznik (karta po uśpieniu) po prostu czeka: przejście na odczyt piksela blokowałoby stronę do odpowiedzi karty
+      this.gl.deleteSync(z.s); this.znaczniki.shift();
+      if (this.tryb === 'ruch' && !this.staly) this.tempo(z.ms, performance.now() - z.t, z.cpu, z.dwie);
     }
   }
-  zwolnijZnaczniki() { for (const z of this.znaczniki) this.gl.deleteSync(z.s); this.znaczniki = []; }
+  zwolnijRuch() { for (const z of this.znaczniki) this.gl.deleteSync(z.s); this.znaczniki = []; }
+  zwolnijZnaczniki() { this.zwolnijRuch(); for (const k of ['porcja', 'proba']) if (this[k]) { this.gl.deleteSync(this[k].s); this[k] = null; } }
   // Dobiera dokładność klatek ruchu do szybkości karty graficznej.
   // ms: odstęp między narysowanymi klatkami ruchu; lat: czas od wysłania klatki do potwierdzenia, że karta ją skończyła; cpu: czas przygotowania klatki.
   // Obniżenie dopiero po 3 wolnych klatkach z rzędu; sufit wraca w górę po 1,5 s spokojnego ruchu (dłużej, gdy wcześniejsze podniesienie się nie udało).
@@ -757,14 +831,24 @@ export class Silnik {
   }
   zapisz(co) { this.dziennik.push(co); if (this.dziennik.length > 10) this.dziennik.shift(); }   // ostatnie zmiany poziomu, widoczne w ?diag=1
   zdjecie() { this.naEkran(); return new Promise(r => this.r.domElement.toBlob(r, 'image/png')); }
+  // eksport: czeka na koniec porcji, oddając stronie czas; uśpienie w trakcie liczy się najwyżej jako 1 s czekania
+  async koniecPorcji() {
+    for (let suma = 0, byl = performance.now(); ;) {
+      if (this.martwy || this.gl.isContextLost()) throw new Error('Utracono kontekst WebGL podczas generowania obrazu.');
+      if (this.porcjaGotowa()) return;
+      const t = performance.now(); suma += Math.min(t - byl, 1000); byl = t; if (suma > 60000) throw new Error('Karta graficzna nie odpowiada.');
+      await new Promise(r => setTimeout(r, 2));
+    }
+  }
   // Wewnętrzny render wysokiej jakości do pliku (PDF / JPG) w drugim buforze, bez próbkowania adaptacyjnego (nie powiększa stat/jas).
   async renderDoPliku(widok, w, h, n, postep = null) {
-    if (this.gl.isContextLost()) throw new Error('Utracono kontekst WebGL przed rozpoczęciem eksportu.');
+    if (this.martwy || this.gl.isContextLost()) throw new Error('Utracono kontekst WebGL przed rozpoczęciem eksportu.');
     const maxS = this.r.capabilities.maxTextureSize || 4096;
     const sk = Math.min(1, maxS / Math.max(w, h)); w = Math.max(2, Math.round(w * sk)); h = Math.max(2, Math.round(h * sk));
     const z = this.zestawy.foto, bylo = [this.stoi, this.klucz], android = this.jestAndroid;
     this.stoi = true; this.zwolnijZnaczniki(); this.domk = null;
     try {
+      this.zacznijProbe(); this.porcja = this.proba && {...this.proba, px: 0, nr: -1, ms: null}; this.proba = null; await this.koniecPorcji();   // próba karty, zanim dostanie dużą pracę
       this.ustawRozmiar(z, w, h, true);   // bez stat/jas (~100 MB mniej VRAM przy eksporcie!)
       if (this.gl.getError() === this.gl.OUT_OF_MEMORY) throw new Error(`Brak pamięci GPU (OUT_OF_MEMORY) dla obrazu ${w} × ${h} px.`);
       this.kamera(w, h, widok, 0, 0, 0, 0);
@@ -778,7 +862,7 @@ export class Silnik {
         for (let y = 0; y < h;) {
           if (this.gl.isContextLost()) throw new Error('Utracono kontekst WebGL podczas generowania obrazu.');
           const y1 = Math.min(h, y + Math.max(minPas, Math.ceil(budzet / (this.koszt || 90) / Math.max(1, krok) / w)));
-          this.probki(z, i, krok, waga, y, y1, i); y = y1;
+          const tP = performance.now(); this.rysujProbki(z, i, krok, waga, y, y1, i); this.zlec(z.acc, 0, y, tP, w * (y1 - y) * krok); y = y1; await this.koniecPorcji();
           if (performance.now() - tTick > pauzaMs) { await new Promise(r => setTimeout(r)); tTick = performance.now(); }
         }
         i += krok; postep?.(i / n);
@@ -789,7 +873,7 @@ export class Silnik {
       for (let y = 0; y < h; y++) d.data.set(b.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
       x.putImageData(d, 0, 0); return c;
     } finally {
-      if (!this.gl.isContextLost()) this.ustawRozmiar(z, 4, 4, true);   // zwalniamy duży bufor foto natychmiast po eksporcie
+      if (!this.martwy && !this.gl.isContextLost()) this.ustawRozmiar(z, 4, 4, true);   // zwalniamy duży bufor foto natychmiast po eksporcie
       this.stoi = bylo[0]; this.klucz = bylo[1]; this.kamera(this.W, this.H); this.ruszono();
     }
   }

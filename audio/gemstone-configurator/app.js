@@ -253,7 +253,7 @@ function zblizenie(k) { const w = W(); w.odl = ogr(Math.min(w.odl, w.wys < 0 ? s
 function przesun(dx, dy) { const u = silnik.mT.uniforms, k = W().odl * .573 / c.clientHeight, t = W().cel; t.addScaledVector(u.uR.value, -dx * k).addScaledVector(u.uU.value, dy * k);
   t.set(ogr(t.x, -260, 260), ogr(t.y, -80, 520), ogr(t.z, 20, 1100)); silnik.ruszono(); }
 function ujecie(i) { const [o, wys, odl, cel] = kadr(i), w = W(); pred = [0, 0]; if (i === 5 && stan.zalozona) zmien({zalozona: false}); let d = o - w.obrot; d -= Math.round(d / 2 / Math.PI) * 2 * Math.PI;
-  anim = {t: performance.now(), a: [w.obrot, w.wys, w.odl, ...w.cel.toArray()], b: [w.obrot + d, wys, odl, ...cel], ms: spokoj.matches ? 1 : 750}; }
+  anim = {t: performance.now(), a: [w.obrot, w.wys, w.odl, ...w.cel.toArray()], b: [w.obrot + d, wys, odl, ...cel], ms: spokoj.matches ? 1 : 750}; budz(); }
 $('widoki').innerHTML = UJECIA.map((u, i) => `<button id="u${i}">${u}</button>`).join(''); UJECIA.forEach((u, i) => { $('u' + i).onclick = () => ujecie(i); });
 $('blizej').onclick = () => zblizenie(.8); $('dalej').onclick = () => zblizenie(1.25);
 c.oncontextmenu = e => e.preventDefault();
@@ -261,7 +261,7 @@ c.onpointerdown = e => { c.setPointerCapture(e.pointerId); pal.set(e.pointerId, 
 c.onpointermove = e => { const p = pal.get(e.pointerId); if (!p || !silnik) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY;
   if (pal.size === 2) { const [a, b] = [...pal.values()], r = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (uszczyp) { zblizenie(uszczyp / r); przesun(m[0] - srod[0], m[1] - srod[1]); } uszczyp = r; srod = m; return; }
   if (e.shiftKey || e.buttons & 6) przesun(dx, dy); else { const k = .0062; rusz(dx * k, dy * k * .7); pred = [dx * k, dy * k * .7, performance.now()]; } };
-c.onpointerup = c.onpointercancel = e => { pal.delete(e.pointerId); uszczyp = 0; if (performance.now() - (pred[2] ?? 0) > 60) pred = [0, 0]; };
+c.onpointerup = c.onpointercancel = e => { pal.delete(e.pointerId); uszczyp = 0; if (performance.now() - (pred[2] ?? 0) > 60) pred = [0, 0]; budz(); };
 c.addEventListener('wheel', e => { e.preventDefault(); anim = null; if (silnik) zblizenie(Math.exp(ogr(e.deltaY * (e.deltaMode ? 30 : 1), -120, 120) * (e.ctrlKey ? .01 : .0016))); }, {passive: false});
 c.ondblclick = () => ujecie(0);
 c.onkeydown = e => { const k = {ArrowLeft: [-.12, 0], ArrowRight: [.12, 0], ArrowUp: [0, .07], ArrowDown: [0, -.07]}[e.key]; if (k) { e.preventDefault(); rusz(...k); } else if (e.key === '+' || e.key === '=') zblizenie(.88); else if (e.key === '-') zblizenie(1.14); };
@@ -289,14 +289,28 @@ function postep(p, t) {
 }
 
 // ---------- pętla
-function petla(t) {
+// Klatki idą tylko wtedy, gdy jest co liczyć albo pokazać. Po skończonym zdjęciu pętla zasypia i strona nie obciąża karty ani procesora;
+// budzi ją każda zmiana (silnik.ruszono() przez naZmiane), ujęcie, puszczenie kolumny w ruchu i powrót na kartę przeglądarki.
+let klatkaId = 0;
+const rozped = () => !pal.size && (Math.abs(pred[0]) > 4e-4 || Math.abs(pred[1]) > 4e-4);
+function budz() { if (!klatkaId && silnik && !silnik.martwy && !document.hidden) klatkaId = requestAnimationFrame(t => petla(t)); }
+function uspij() { cancelAnimationFrame(klatkaId); klatkaId = 0; }
+function wznow() { if (!silnik || silnik.martwy) return; silnik.nowe = true; budz(); }   // po powrocie gotowy obraz idzie na ekran jeszcze raz
+document.addEventListener('visibilitychange', () => document.hidden ? uspij() : wznow());
+addEventListener('pagehide', uspij); addEventListener('pageshow', e => { if (e.persisted) wznow(); });
+function odRazu() { if (klatkaId) { uspij(); petla(performance.now(), true); } }   // karta skończyła porcję po klatce ekranu: następna rusza bez czekania na kolejną
+function petla(t, poza = false) {
+  klatkaId = 0; if (silnik.martwy) return;
+  try { krokPetli(t, poza); } catch (e) { silnik.zakoncz(); blad(e, etapStart); return; }   // wcześniej wyjątek po cichu zatrzymywał obraz
+  if (!silnik.stoi && !(silnik.spoczynek && !anim && mas === masCel && !rozped())) budz();   // eksport (stoi) kończy się ruszono(), które budzi pętlę
+}
+function krokPetli(t, poza) {
   if (!silnik.stoi) {
     if (mas !== masCel) { const p = ogr((t - masT) / 1150, 0, 1); ustawMas(p >= 1 ? masCel : masCel ? p : 1 - p); }
     if (anim) { const s = ogr((t - anim.t) / anim.ms, 0, 1), q = 1 - (1 - s) ** 3, v = anim.a.map((x, i) => x + (anim.b[i] - x) * q), w = W(); [w.obrot, w.wys, w.odl] = v; w.cel.set(v[3], v[4], v[5]); silnik.ruszono(); if (s >= 1) anim = null; }
-    else if (!pal.size && (Math.abs(pred[0]) > 4e-4 || Math.abs(pred[1]) > 4e-4)) { pred[0] *= .92; pred[1] *= .9; rusz(pred[0], pred[1]); }
-    const p = silnik.klatka(t); if (p > .3) zapamietajWidok(); postep(p, t);
+    else if (rozped()) { pred[0] *= .92; pred[1] *= .9; rusz(pred[0], pred[1]); }
+    const p = silnik.klatka(t, poza); if (p > .3) zapamietajWidok(); postep(p, t); window.uklad.klatka?.(silnik);
   }
-  requestAnimationFrame(petla);
 }
 // Gotowe zdjęcie zostaje w przeglądarce i przy następnym wejściu od razu pojawia się na ekranie startowym
 let zdjKlucz = null;
@@ -304,7 +318,7 @@ function zapamietajWidok() {
   const w = W(), d = kadr(0), k = window.start?.klucz(); if (!k || k === zdjKlucz || silnik.mix < 1 || anim || Math.abs(w.obrot - d[0]) > .002 || Math.abs(w.wys - d[1]) > .002 || Math.abs(w.odl / d[2] - 1) > .002) return; zdjKlucz = k;
   try { const m = Math.min(1, 1440 / silnik.W), x = document.createElement('canvas'); x.width = silnik.W * m; x.height = silnik.H * m; silnik.naEkran(); x.getContext('2d').drawImage(c, 0, 0, x.width, x.height); localStorage.setItem('gws-podglad-1', JSON.stringify({k, w: c.clientWidth, h: c.clientHeight, obraz: x.toDataURL('image/jpeg', .84)})); } catch {}
 }
-let etapStart = 'inicjalizacja', aktywnySilnik = null;
+let etapStart = 'inicjalizacja', aktywnySilnik = null, dziala = false;   // dziala: pierwsza klatka już była, więc późniejsza utrata kontekstu to nie błąd startu
 function urlZParam(zmiany) {
   const u = new URL(location.href);
   for (const [k, v] of Object.entries(zmiany)) { if (v == null) u.searchParams.delete(k); else u.searchParams.set(k, v); }
@@ -359,7 +373,8 @@ function blad(e, etap = etapStart) {
   $('pasek').parentNode.hidden = $('startProc').hidden = $('startDopisek').hidden = true;
   const msg = String(e?.message ?? e ?? 'nieznany błąd');
   const k = sondujWebGL(aktywnySilnik || silnik);
-  const powod = opisPrzyczyny(msg, k);
+  const wPracy = dziala && !!aktywnySilnik?.martwy;   // strona już działała: klient dostaje zwykły komunikat i przycisk, a dane techniczne niżej
+  const powod = wPracy ? `${k.contextLost ? 'Karta graficzna przerwała pracę konfiguratora. Zdarza się to po uśpieniu komputera, wygaszeniu ekranu, dłuższej przerwie albo przy bardzo obciążonej karcie.' : 'Konfigurator zatrzymał się z powodu błędu.'} Wygląd kolumny jest zapisany, kliknij „Odśwież”, żeby wrócić.${tryb === 'konstruktor' && JSON.stringify(konstrukcja(stan)) !== zapisane ? ' Niezapisane wymiary konstrukcji trzeba będzie ustawić ponownie.' : ''}` : opisPrzyczyny(msg, k);
   $('startTekst').textContent = powod;
 
   const takNie = v => v === true ? 'tak' : v === false ? 'NIE' : String(v ?? '—');
@@ -380,6 +395,7 @@ function blad(e, etap = etapStart) {
     `MAX_TEXTURE_SIZE: ${k.maxTex ?? '—'} | MAX_TEXTURE_IMAGE_UNITS: ${k.maxJedn ?? '—'}`,
     `MAX_FRAGMENT_UNIFORM_VECTORS: ${k.maxFragUniforms ?? '—'} | MAX_VERTEX_UNIFORM_VECTORS: ${k.maxVertUniforms ?? '—'}`,
     `contextLost: ${takNie(k.contextLost)} | gl.getError: ${k.glErr ?? '—'}`,
+    ...(aktywnySilnik ? [`Od otwarcia: ${Math.round(performance.now() / 60000)} min | pomiar: ${aktywnySilnik.fence ? 'znaczniki' : 'odczyt piksela'} | przerwy: ${aktywnySilnik.przerwy.join(', ') || 'brak'}`] : []),
     `Przeglądarka: ${navigator.userAgent}`,
     `Adres: ${location.href}`,
   ];
@@ -417,10 +433,25 @@ function blad(e, etap = etapStart) {
   b16.onclick = () => { location.href = urlZParam({adaptacja: '0', polowka: '1'}); };
   const od = mk('button', '', 'Odśwież');
   od.onclick = () => location.reload();
-  ak.append(kop, bAd, b16, od);
-
   box.hidden = false;
-  box.replaceChildren(h1, pre, h2, ul, ak);
+  if (wPracy) {
+    od.id = 'odswiez'; od.className = 'gl'; kop.className = ''; ak.append(od, kop, bAd, b16);
+    const st = mk('p', '', ''); st.id = 'kartaStan'; st.setAttribute('role', 'status'); box.replaceChildren(ak, st, h1, pre); od.focus();
+  } else { ak.append(kop, bAd, b16, od); box.replaceChildren(h1, pre, h2, ul, ak); }
+}
+// Kontekst przepadł (uśpienie, reset sterownika, awaria procesu grafiki). Najpierw silnik i zegary stają, dopiero potem powstaje karta; nic tu nie pyta karty graficznej.
+function utrata(e) {
+  e.preventDefault(); aktywnySilnik?.zakoncz?.(); uspij(); clearInterval(window.__wnIv); window.__wnT = 0; $('toast').classList.remove('jest');
+  blad(new Error('utracony kontekst WebGL (webglcontextlost)'), etapStart);
+}
+// Przeglądarka oddaje kontekst, ale pusty: bez tekstur, buforów i programów. three.js odtworzyłoby je w środku klatki, kompilując shadery w wątku strony
+// (na D3D11 może to zawiesić przeglądarkę), dlatego zdarzenie do niego nie dociera, a powrót idzie przez odświeżenie strony.
+function odzyskanie(e) { e.stopImmediatePropagation(); const p = $('kartaStan'); if (p) p.textContent = 'Karta graficzna znów działa, możesz odświeżyć stronę.'; }
+// Karta od kilkunastu sekund nie kończy zleconej pracy: strona działa dalej, tylko obraz czeka.
+function zajeta(tak) {
+  const t = $('toast'); clearTimeout(toastT); if (!tak) { t.classList.remove('jest'); return; }
+  const b = document.createElement('button'); b.textContent = 'Odśwież stronę'; b.style.cssText = 'margin-left:10px;border:1px solid #ffffff66;background:none;border-radius:7px;padding:4px 10px'; b.onclick = () => location.reload();
+  t.textContent = 'Karta graficzna długo nie odpowiada. Obraz wróci sam, gdy skończy pracę.'; t.append(b); t.classList.add('jest');
 }
 
 async function start(zap) {
@@ -431,8 +462,8 @@ async function start(zap) {
   try {
     etapStart = 'tworzenie silnika WebGL';
     window.start?.etap?.('Tworzę silnik WebGL…', .03);
-    const s = new Silnik(c); aktywnySilnik = s;
-    c.addEventListener('webglcontextlost', e => { e.preventDefault(); blad(new Error('utracony kontekst WebGL (webglcontextlost)'), etapStart); });
+    c.addEventListener('webglcontextlost', utrata); c.addEventListener('webglcontextrestored', odzyskanie);   // przed three.js, które podpina się w konstruktorze silnika
+    const s = new Silnik(c); aktywnySilnik = s; s.naZmiane = budz; s.naWolna = odRazu; s.naZajeta = zajeta;
     etapStart = 'wczytywanie tekstur i kompilacja shaderów';
     const pokoj = stan.tlo === 'odsluch' ? s.wnetrze().then(() => 1, err => { console.warn('Pokój odsłuchowy niedostępny na starcie:', err); return 0; }) : 1;
     await s.wczytaj(stan.tlo === 'salon' || stan.tlo === 'odsluch' || !!(FORNIRY[stan.fornir].prosty || FORNIRY[fornirFrontu()].prosty));
@@ -447,13 +478,13 @@ async function start(zap) {
     window.start?.etap?.('Renderuję pierwszą klatkę…', .08);
     requestAnimationFrame(t => {
       try {
-        petla(t);
+        uspij(); petla(t); if (!silnik.martwy) { dziala = true; etapStart = 'praca konfiguratora'; }
         requestAnimationFrame(() => window.start?.gotowe(() => silnik.mix >= 1));
       } catch (err) { blad(err, 'pierwsza klatka'); }
     });
     if (PARAM('jakosc') === 'wysoka') s.jakosc = 'wysoka';
     if (PARAM('diag') === '1') diag();
-  } catch (e) { blad(e, etapStart); }
+  } catch (e) { if (!aktywnySilnik?.martwy) blad(e, etapStart); }   // po utracie kontekstu karta już jest na ekranie
 }
 
 // ---------- karta urządzenia: ?diag=1 (także #diag=1) albo trzy szybkie kliknięcia w opis pod panelem. Dane do zrzutu ekranu z prawdziwego tabletu.
@@ -478,7 +509,7 @@ function diag() {
       ['MAX_TEXTURE_SIZE', k.maxTex], ['MAX_TEXTURE_IMAGE_UNITS', k.maxJedn, k.maxJedn < 16 ? '#8a6d00' : ''], ['DPR', devicePixelRatio], ['rozmiar bufora', `${s.W} × ${s.H} (${liczba(s.W * s.H / 1e6)} Mpx)`],
       ...(k.shaderBlad ? [['shaderBlad', k.shaderBlad, '#b3261e']] : []),
       ['profil', `${s.jakosc === 'wysoka' ? 'wysoka jakość' : 'auto'}, limit ${liczba(s.limit() / 1e6)} Mpx`], ['poziom / sufit', `${s.poziom} / ${s.sufit}`], ['FPS w ruchu', fps],
-      ['zmiany poziomu', s.dziennik.join(', ') || '—'], ['pomiar ruchu', s.fence ? 'gl.fenceSync' : 'odczyt piksela co 4 klatki'], ['odświeżanie ekranu (szac.)', `ok. ${Math.round(1000 / s.okres)} Hz`],
+      ['zmiany poziomu', s.dziennik.join(', ') || '—'], ['pomiar ruchu', s.fence ? 'gl.fenceSync' : 'odczyt piksela co 4 klatki'], ['praca teraz', klatkaId ? 'liczę obraz' : 'odpoczywam (obraz gotowy, karta bez pracy)'], ['przerwy', s.przerwy.join(', ') || 'brak'], ['odświeżanie ekranu (szac.)', `ok. ${Math.round(1000 / s.okres)} Hz`],
       ['32 próbki', c ? `${liczba(c.ms / 1000)} s (${WNETRZA[c.tlo] ?? c.tlo}, ${liczba(c.px / 1e6)} Mpx)` : '— (czekam na zdjęcie)'], ['wnętrze', WNETRZA[s.s.tlo]],
       ['domknięcie tła (2. bufor)', s.domkBlad ? `wyłączone: ${s.domkBlad}` : !s.domkWl ? 'wyłączone' : s.domk ? 'liczy się w tle' : s.ostatnieDomk ? `włączone, ostatnio ${s.ostatnieDomk.rodzaj}: ${s.ostatnieDomk.n} próbek w ${liczba(s.ostatnieDomk.ms / 1000)} s (${s.ostatnieDomk.klatki} klatek)` : 'włączone', s.domkBlad ? '#8a6d00' : ''],
       ['próbkowanie adaptacyjne', s.adaptBlad ? `wyłączone (uAdaptive = 0): ${s.adaptBlad}` : !s.uAdaptive ? 'wyłączone (uAdaptive = 0)' : s.ostatniaAdapt?.wl ? `włączone (RGBA32F), ostatnie pełne zdjęcie ${liczba(s.ostatniaAdapt.ms / 1000)} s` : 'włączone (RGBA32F)', s.adaptBlad ? '#8a6d00' : ''], ['przeglądarka', navigator.userAgent]];
