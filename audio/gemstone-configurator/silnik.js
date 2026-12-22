@@ -147,7 +147,7 @@ const JL = 1, SIG = 1.5;
 const PRZERWA = 1000, PROBA_PO = 30000, ZAJETA_PO = 12000;
 const POZIOMY = [[.4, .2], [.55, .28], [.75, .34], [1, .42], [1, .52], [1, .66], [1, .85]];   // rozdzielczość planu i światła w ruchu
 export class Silnik {
-  static odcisk = trace(1, 1).length + trace(1, 0).length;   // zmienia się razem z shaderem: app.js zapomina wtedy, które warianty nie działały
+  static odcisk = `${trace(1, 1).length}.${trace(1, 0).length}.2`;   // zmienia się razem z shaderem: app.js zapomina wtedy, które warianty nie działały
   constructor(canvas) {
     let powodKontekstu = '';
     const naBladKontekstu = e => { if (e?.statusMessage) powodKontekstu = e.statusMessage; };
@@ -168,7 +168,8 @@ export class Silnik {
     }
     this.r = r;
     this.jestAndroid = /Android/i.test(globalThis.navigator?.userAgent ?? '');
-    this.oszczedny = this.jestAndroid || /OPR\//i.test(globalThis.navigator?.userAgent ?? '');   // programy zawsze jeden po drugim
+    { const ua = globalThis.navigator?.userAgent ?? ''; this.wprost = /AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg/.test(ua); }   // Safari: kompilacja w wątku strony
+    this.lekki = /OPR\//i.test(globalThis.navigator?.userAgent ?? ''); this.oszczedny = this.jestAndroid || this.lekki;   // oszczedny: programy zawsze jeden po drugim; lekki: pokój odsłuchowy w mniejszym programie (LEKKI w shaderze)
     this.powodKontekstu = powodKontekstu || null;
     r.autoClear = false; r.setPixelRatio(1);
     const gl = r.getContext();
@@ -261,7 +262,9 @@ export class Silnik {
     this.martwy = false; this.porcja = this.proba = null; this.nowe = this.odlozone = this.zajeta = this.glodna = this.fenceDziala = false; this.czeka = this.kompiluje = this.nrPrzerwy = this.tPil = 0; this.przerwy = []; this.naZmiane = this.naWolna = this.naZajeta = null;
     // probne: warianty programu, które się kompilują albo czekają na pierwszy powrót znacznika; gdy kontekst ginie w tym czasie, winny jest wariant.
     // naProbe(wariant, trwa) i naZly(wariant) podpina app.js, które pamięta to między odświeżeniami.
-    this.probne = new Set(); this.sprawdzone = new Set([0]); this.naProbe = this.naZly = null;
+    // naDobry(wariant): karta narysowała nim obraz. kolejka: obietnica końca trwającej kompilacji ciężkiego wariantu, następny czeka na nią. czasyKomp: do raportu.
+    this.probne = new Set(); this.sprawdzone = new Set([0]); this.naProbe = this.naZly = this.naDobry = this.kolejka = null; this.czasyKomp = [];
+    this.wToku = null; this.gotowyOd = {}; this.pobrane = {od: 0, mam: 0, razem: 0, gotowe: false};   // do paska postępu: wariant w trakcie kompilacji, kiedy który był gotowy, pobrane bajty pokoju
     this.zacznijProbe();   // jeszcze przed kompilacją: jeśli ten znacznik wróci, znaczniki na tym urządzeniu działają i odczyt piksela nie będzie potrzebny
     this.tik = 0; this.okres = 1000 / 60; this.fpsRuch = 0;
     // profil rozdzielczości: ekrany DPR >= 2 startują od 1,5 Mpx; 2,6 Mpx po zmierzeniu szybkiego urządzenia (osobno dla każdego wnętrza) albo w trybie wysokiej jakości
@@ -326,7 +329,13 @@ export class Silnik {
     this.prosty = jeden('tProsty', 'prosty').then(() => { if (this.s) { this.klucz = null; this.zestawy.still.grupy = null; this.ustaw(this.chce); } });   // nowa tekstura: zdjęcie liczy się całe   // słoje proste są potrzebne tylko w części fornirów i wnętrz, więc zwykle dochodzą później
     this.prosty.catch(() => {}); await Promise.all([programy, ...wpisyT.map(x => jeden(...x, true)), czekajNaProsty && this.prosty]);
   }
-  program(m, nazwa = 'shader') {
+  // limitMs = 0: bez limitu. Kompilacji nie da się przerwać, więc rezygnacja z czekania niczego nie zwalnia, a następny program tylko dokłada karcie pracy.
+  program(m, nazwa = 'shader', limitMs = /OPR\//i.test(globalThis.navigator?.userAgent ?? '') ? 120000 : 60000) {
+    const t0 = performance.now(), wpis = {nazwa, s: null, od: t0}; this.czasyKomp.push(wpis);
+    return this.kompiluj(m, nazwa, limitMs).then(() => { wpis.s = (performance.now() - t0) / 1000; this.naCzas?.(nazwa, wpis.s); }, e => { wpis.zle = true; wpis.s = (performance.now() - t0) / 1000; throw e; });
+  }
+  opisKompilacji() { return this.czasyKomp.filter(w => w.s == null || w.zle || w.s >= .1).map(w => `${w.nazwa} ${w.s == null ? 'trwa' : w.s.toFixed(1).replace('.', ',') + ' s'}${w.zle ? ' (błąd)' : ''}`).join(', ') || '—'; }
+  kompiluj(m, nazwa, limitMs) {
     if (this.gl.isContextLost()) return Promise.reject(new Error(`Utracono kontekst WebGL przed kompilacją (${nazwa}).`));
     const sprawdzProgram = () => {
       if (this.gl.isContextLost()) { this.shaderBlad = `utracony kontekst WebGL podczas kompilacji (${nazwa})`; throw new Error(this.shaderBlad); }
@@ -339,16 +348,14 @@ export class Silnik {
     };
     const siatka = new THREE.Mesh(this.plat.geometry, m), sc = new THREE.Scene(); siatka.frustumCulled = false; sc.add(siatka);
     // W Safari/WebKit compileAsync bez scheduler.yield() potrafi zawisnąć > 2,5 s na rAF; na WebKit i dla małych shaderów kompilujemy wprost.
-    const ua = globalThis.navigator?.userAgent ?? '', safari = /AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg/.test(ua);
     const maly = (m.fragmentShader?.length ?? 0) < 8000;
     if (maly) { this.r.compile(sc, this.orto); sprawdzProgram(); return Promise.resolve(); }
-    if (safari) return new Promise((ok, zle) => setTimeout(() => { try { this.r.compile(sc, this.orto); sprawdzProgram(); ok(); } catch (e) { zle(e); } }, 0));
+    if (this.wprost) return new Promise((ok, zle) => setTimeout(() => { try { this.r.compile(sc, this.orto); sprawdzProgram(); ok(); } catch (e) { zle(e); } }, 0));
     let tm = 0; this.kompiluje++;   // w trakcie kompilacji karta może długo nie odpowiadać i nie jest to awaria
-    const limitMs = /OPR\//i.test(ua) && nazwa !== 'trace(0)' ? 120000 : 60000;
     return Promise.race([
       this.r.compileAsync(sc, this.orto).then(() => { clearTimeout(tm); sprawdzProgram(); }),
       new Promise((_, zle) => {
-        tm = setTimeout(() => {
+        if (limitMs) tm = setTimeout(() => {
           this.shaderBlad = this.gl.isContextLost()
             ? `utracony kontekst WebGL podczas compileAsync (${nazwa})`
             : `przekroczono czas kompilacji (${nazwa}) >${Math.round(limitMs / 1000)} s — sprawdź akcelerację sprzętową albo użyj ?adaptacja=0`;
@@ -357,40 +364,55 @@ export class Silnik {
       })
     ]).finally(() => { clearTimeout(tm); this.kompiluje--; });
   }
-  // wariant programu dla (wn: 0=studio, 1=odsłuch, 2=salon; zw: 0=ukryta, 1=odsłonięta zwrotnica w podstawie) — ładowany leniwie przy pierwszym wyborze
+  // Kroki potrzebne, żeby pokazać wariant idx, w kolejności: {k, idx, stan: 0 czeka, 1 trwa, 2 gotowe, od, s, mam, razem}. Czyta je pasek postępu w app.js.
+  // Przeglądarka nie podaje, ile kompilacji już za nią, więc prawdziwy postęp w trakcie kroku mają tylko pobierane pliki.
+  kroki(idx) {
+    const L = [], prog = j => { for (const k of ['trace', 'plan']) { let w = null; for (const x of this.czasyKomp) if (x.nazwa === `${k}(${j % 3},${j > 2 ? 1 : 0})`) w = x; if (w?.zle) w = null; L.push({k, idx: j, stan: this.programy[j] || w?.s != null ? 2 : w ? 1 : 0, od: w?.od ?? 0, s: w?.s ?? 0}); } };
+    if (idx % 3 === 1) { const p = this.pobrane; L.push({k: 'pliki', idx: 1, stan: this.programy[1] || p.gotowe ? 2 : p.od ? 1 : 0, od: p.od, s: 0, mam: p.mam, razem: p.razem}); prog(1); } if (idx !== 1) prog(idx);
+    L.push({k: 'obraz', idx, stan: this.sprawdzone.has(idx) ? 2 : this.programy[idx] ? 1 : 0, od: this.gotowyOd[idx] ?? 0, s: 0}); return L;
+  }
+  // wariant programu dla (wn: 0=studio, 1=odsłuch, 2=salon; zw: 0=ukryta, 1=odsłonięta zwrotnica w podstawie) — ładowany leniwie przy pierwszym wyborze.
+  // Naraz przygotowuje się tylko jeden ciężki wariant, bez limitu czasu; w tym czasie działa dotychczasowy widok. Wariant, który doczekał swojej kolejki, a klient
+  // wybrał już coś innego, rezygnuje (błąd z polem pominiety). Wcześniej po 120 s ruszał następny program, choć poprzedni wciąż się kompilował, i Opera traciła kontekst.
   async wariantProg(wn, zw) {
     const idx = wn + zw * 3;
     if (this.programy[idx]) return this.programy[idx];
     this.wProg ??= {};
     return this.wProg[idx] ??= (async () => {
-      this.zacznijWariant(idx);
+      const przed = this.kolejka; let koniec; const moja = this.kolejka = new Promise(r => { koniec = r; });
+      try {
+      if (przed) { await przed; if (!this.chciany(idx)) throw Object.assign(new Error('Wariant już niepotrzebny.'), {pominiety: true}); }
+      this.zacznijWariant(idx); this.wToku = idx; if (this.wprost) await new Promise(r => setTimeout(r, 120));   // Safari kompiluje w wątku strony, więc pasek postępu musi się narysować wcześniej
       const [a, b] = this.programy[0];
-      const T = this.M(trace(wn, zw), {}, {blending: a.blending, blendSrc: a.blendSrc, blendDst: a.blendDst, blendEquation: a.blendEquation, transparent: true});
+      const T = this.M(trace(wn, zw, this.lekki), {}, {blending: a.blending, blendSrc: a.blendSrc, blendDst: a.blendDst, blendEquation: a.blendEquation, transparent: true});
       const G = this.M(plan(wn, zw), {});
       T.uniforms = a.uniforms; G.uniforms = b.uniforms;
       // Zawsze kompilujemy trace i plan po kolei z krótką pauzą — zmniejsza szczyt CPU/RAM i ryzyko zawieszenia FXC/D3D11 (Windows Chrome/Opera) i Mali (Android)
-      await this.program(T, `trace(${wn},${zw})`);
-      await new Promise(r => setTimeout(r, 20));
-      await this.program(G, `plan(${wn},${zw})`);
-      this.programy[idx] = [T, G]; this.pomin = Math.max(this.pomin, 5);
+      await this.program(T, `trace(${wn},${zw})`, 0);
+      await new Promise(r => setTimeout(r, this.wprost ? 120 : 20));
+      await this.program(G, `plan(${wn},${zw})`, 0);
+      this.programy[idx] = [T, G]; this.gotowyOd[idx] = performance.now(); this.pomin = Math.max(this.pomin, 5);
       return this.programy[idx];
-    })().catch(e => { delete this.wProg[idx]; if (!this.gl.isContextLost()) { this.skonczWariant(idx); this.naZly?.(idx); } throw e; });   // przy utracie kontekstu wariant zostaje w probne, odczyta go app.js
+      } finally { if (this.wToku === idx) this.wToku = null; if (this.kolejka === moja) this.kolejka = null; koniec(); }
+    })().catch(e => { delete this.wProg[idx]; if (!e?.pominiety && !this.gl.isContextLost()) { this.skonczWariant(idx); this.naZly?.(idx); } throw e; });   // przy utracie kontekstu wariant zostaje w probne, odczyta go app.js
   }
+  // czy obecny wybór klienta potrzebuje tego wariantu; pokój ze zwrotnicą (4) powstaje po samym pokoju (1)
+  chciany(idx) { const s = this.chce; if (!s) return true; const p = PLAN[s.tlo], i = (p.wn ? 1 : p.tlo === 2 ? 2 : 0) + (s.zwrotnica === 'podstawa' ? 3 : 0); return idx === i || idx === 1 && i === 4; }
   zacznijWariant(idx) { if (this.sprawdzone.has(idx) || this.probne.has(idx)) return; this.probne.add(idx); this.naProbe?.(idx, true); }
   skonczWariant(idx) { if (this.probne.delete(idx)) this.naProbe?.(idx, false); }
   // karta skończyła pracę programu m, więc wariant działa
-  zaliczWariant(m) { for (const idx of this.probne) if (this.programy[idx]?.[0] === m) { this.sprawdzone.add(idx); this.skonczWariant(idx); } }
+  zaliczWariant(m) { for (const idx of this.probne) if (this.programy[idx]?.[0] === m) { this.sprawdzone.add(idx); this.skonczWariant(idx); this.naDobry?.(idx); } }
   // pokój odsłuchowy wczytuje się dopiero po wybraniu: własne tekstury i własny program
   async wnetrze() {
     return this.wWnetrze ??= (async () => {
-      const u = this.mT.uniforms; await Promise.all([['tDyw', 'pokoj/dywan'], ['tWn', 'pokoj/rzeczy'], ['tWz', 'pokoj/wzor']].map(async ([k, f]) => { const t = await this.tekstura(f); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; u[k].value = t; }));
+      const P = this.pobrane = {od: performance.now(), mam: 0, razem: 2466491, gotowe: false}, u = this.mT.uniforms; await Promise.all([['tDyw', 'pokoj/dywan'], ['tWn', 'pokoj/rzeczy'], ['tWz', 'pokoj/wzor']].map(async ([k, f]) => { const t = await this.tekstura(f, n => { P.mam += n; }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; u[k].value = t; })); P.gotowe = true;
       await this.wariantProg(1, 0);
     })().catch(e => { this.wWnetrze = null; throw e; });
   }
   ustaw(s) {                            // stan konfiguratora -> materiały
     s.fornirF ??= s.fornir; this.chce = s; const u = this.mT.uniforms, gotF = f => !f.ark || !!this.arkusze[f.ark], pC = PLAN[s.tlo], wnC = pC.wn ? 1 : pC.tlo === 2 ? 2 : 0, zwC = s.zwrotnica === 'podstawa' ? 1 : 0, idxC = wnC + zwC * 3;
     const brak = [!gotF(s.fornir) && this.arkusz(s.fornir.ark), s.front === 'fornir' && !gotF(s.fornirF) && this.arkusz(s.fornirF.ark), s.front === 'kamien' && s.kamien && !this.kamienie[s.kamien]?.image && this.kamien(s.kamien), wnC === 1 && !this.programy[1] && this.wnetrze(), (wnC !== 1 || this.programy[1]) && !this.programy[idxC] && this.wariantProg(wnC, zwC)].filter(Boolean);
-    const pelny = s; if (brak.length) { Promise.all(brak).then(() => { if (this.chce === pelny) this.ustaw(pelny); }, e => console.error(e)); if (this.s) s = {...s, tlo: wnC && !this.programy[idxC] && !this.programy[wnC] ? this.s.tlo : s.tlo, zwrotnica: !this.programy[idxC] && !this.programy[zwC * 3] ? this.s.zwrotnica : s.zwrotnica, fornir: gotF(s.fornir) ? s.fornir : this.s.fornir, fornirF: gotF(s.fornirF) ? s.fornirF : this.s.fornirF, ...(s.front === 'kamien' && !this.kamienie[s.kamien]?.image ? {front: this.s.front, kamien: this.s.kamien, polyskF: this.s.polyskF} : {})}; }
+    const pelny = s; if (brak.length) { Promise.all(brak).then(() => { if (this.chce === pelny) this.ustaw(pelny); }, e => { if (!e?.pominiety) console.error(e); }); if (this.s) s = {...s, tlo: wnC && !this.programy[idxC] && !this.programy[wnC] ? this.s.tlo : s.tlo, zwrotnica: !this.programy[idxC] && !this.programy[zwC * 3] ? this.s.zwrotnica : s.zwrotnica, fornir: gotF(s.fornir) ? s.fornir : this.s.fornir, fornirF: gotF(s.fornirF) ? s.fornirF : this.s.fornirF, ...(s.front === 'kamien' && !this.kamienie[s.kamien]?.image ? {front: this.s.front, kamien: this.s.kamien, polyskF: this.s.polyskF} : {})}; }
     if (s.front === 'kamien' && this.kamienie[s.kamien]?.image) u.tKam.value = this.kamienie[s.kamien]; if (s.fornir.ark && this.arkusze[s.fornir.ark]?.image) u.tArk.value = this.arkusze[s.fornir.ark];
     if (s.front === 'fornir' && s.fornirF.ark && this.arkusze[s.fornirF.ark]?.image) u.tKam.value = this.arkusze[s.fornirF.ark];
     const grupy = grupyZmian(s), klucz = Object.values(grupy).join('|'); this.grupy = grupy;
@@ -445,9 +467,11 @@ export class Silnik {
   }
   async kamien(k) { this.kamienie[k] ??= this.tekstura(`kamien/${k}`); try { this.kamienie[k] = await this.kamienie[k]; } catch (e) { delete this.kamienie[k]; throw e; } }   // wczytują się dopiero, gdy są potrzebne
   async arkusz(k) { const c = this.wCzytaniu ??= {}; c[k] ??= this.tekstura(`ark/${k}`); try { this.arkusze[k] = await c[k]; } catch (e) { delete c[k]; throw e; } }
-  async tekstura(f) {
+  // plik po kawałku, żeby pasek postępu pokazywał prawdziwe bajty
+  async bajty(o, licz) { if (!licz || !o.body?.getReader) return o.blob(); const r = o.body.getReader(), cz = []; for (;;) { const {done, value} = await r.read(); if (done) return new Blob(cz, {type: 'image/jpeg'}); cz.push(value); licz(value.length); } }
+  async tekstura(f, licz) {
     let url = `tex/${f}.jpg`;
-    try { let b = await window.start?.pliki[f]?.catch(() => null); if (!b) { const o = await fetch(url); if (o.ok) b = await o.blob(); } if (b) url = URL.createObjectURL(b); } catch {}   // blob: nie wymaga zgody CORS w ramce
+    try { let b = await window.start?.pliki[f]?.catch(() => null); if (!b) { const o = await fetch(url); if (o.ok) b = await this.bajty(o, licz); } if (b) url = URL.createObjectURL(b); } catch {}   // blob: nie wymaga zgody CORS w ramce
     const t = await new THREE.TextureLoader().loadAsync(url); if (url.startsWith('blob:')) URL.revokeObjectURL(url);
     t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = f === 'posadzka' ? THREE.RepeatWrapping : THREE.MirroredRepeatWrapping;
     t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 1; return t;

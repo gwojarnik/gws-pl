@@ -103,7 +103,7 @@ function ustawTryb(t) {
 // wygląd zapamiętuje się sam, parametry konstrukcyjne dopiero po kliknięciu „Zapisz”
 let zapisane = JSON.stringify(konstrukcja(BAZA)), toastT = 0;
 function toast(t, napis, fn, ms = napis ? 20000 : 10000) {   // napis i fn: przycisk w komunikacie; ms = 0: zostaje do odwołania
-  const e = $('toast'); clearTimeout(toastT); e.textContent = t; e.classList.add('jest'); if (ms) toastT = setTimeout(() => e.classList.remove('jest'), ms); if (!napis) return;
+  const e = $('toast'); clearTimeout(toastT); e.textContent = t; e.style.pointerEvents = napis ? '' : 'none'; e.classList.add('jest'); if (ms) toastT = setTimeout(() => e.classList.remove('jest'), ms); if (!napis) return;
   const b = document.createElement('button'); b.textContent = napis; b.style.cssText = 'margin-left:10px;border:1px solid #ffffff66;background:none;border-radius:7px;padding:4px 10px'; b.onclick = () => { e.classList.remove('jest'); fn(); }; e.append(b);
 }
 function zapisz() {
@@ -141,21 +141,74 @@ const uwagi = () => ostrzezenia().map(x => x[1]);   // lista dla PDF
 // ---------- widoki za ciężkie dla tej przeglądarki
 // Program graficzny każdego wnętrza kompiluje karta. Jeśli przy którymś kontekst przepadł, kompilacja się nie udała albo przeglądarkę trzeba było zamknąć, zapamiętujemy go
 // i pokazujemy lżejszy widok. Inaczej zapisane ustawienia wywoływałyby tę samą awarię po każdym odświeżeniu. Zapis znika po 14 dniach, po zmianie shadera albo wersji przeglądarki.
+// Zamiennikiem jest tylko widok, który w tej przeglądarce już kiedyś zadziałał (dobre), a gdy takiego nie ma, zwykłe studio. Nigdy nowy ciężki program: wcześniej za pokój
+// wchodził salon, jego kompilacja nakładała się na trwającą kompilację pokoju i karta traciła kontekst.
 const KLUCZ_W = 'gws-programy', ZNAK_W = `${Silnik.odcisk}|${navigator.userAgent}`, NAZWY_W = ['studio', 'pokój odsłuchowy', 'salon', 'studio ze zwrotnicą w podstawie', 'pokój odsłuchowy ze zwrotnicą w podstawie', 'salon ze zwrotnicą w podstawie'];
-let ciezkie = {z: ZNAK_W, t: Date.now(), zle: [], proba: {}}, padly = [], mowione = '';   // proba: {wariant: początek kompilacji}; padly: na czym właśnie przepadł kontekst
-try { const c = JSON.parse(localStorage.getItem(KLUCZ_W)); if (c?.z === ZNAK_W && Date.now() - c.t < 14 * 864e5 && Array.isArray(c.zle)) ciezkie = {...c, zle: [...new Set([...c.zle, ...Object.keys(c.proba ?? {}).map(Number)])], proba: {}}; } catch {}
-const zapiszW = () => { try { if (ciezkie.zle.length || Object.keys(ciezkie.proba).length) localStorage.setItem(KLUCZ_W, JSON.stringify(ciezkie)); else localStorage.removeItem(KLUCZ_W); } catch {} };
+let ciezkie = {z: ZNAK_W, t: Date.now(), zle: [], dobre: [], proba: {}}, padly = [], mowione = '';   // proba: {wariant: początek kompilacji}; padly: na czym właśnie przepadł kontekst
+try { const c = JSON.parse(localStorage.getItem(KLUCZ_W)); if (c?.z === ZNAK_W && Date.now() - c.t < 14 * 864e5 && Array.isArray(c.zle)) ciezkie = {...c, zle: [...new Set([...c.zle, ...Object.keys(c.proba ?? {}).map(Number)])], dobre: Array.isArray(c.dobre) ? c.dobre : [], proba: {}}; } catch {}
+const zapiszW = () => { try { if (ciezkie.zle.length || ciezkie.dobre.length || Object.keys(ciezkie.proba).length) localStorage.setItem(KLUCZ_W, JSON.stringify(ciezkie)); else localStorage.removeItem(KLUCZ_W); } catch {} };
 function naProbe(i, trwa) { if (trwa) ciezkie.proba[i] = Date.now(); else delete ciezkie.proba[i]; zapiszW(); }
-function oznaczZle(L) { for (const i of L) { delete ciezkie.proba[i]; if (i && !ciezkie.zle.includes(i)) ciezkie.zle.push(i); } ciezkie.t = Date.now(); zapiszW(); }
-zapiszW(); addEventListener('pagehide', () => { const P = Object.entries(ciezkie.proba); if (!P.length) return; const dlugo = P.filter(([, t]) => Date.now() - t > 45000).map(([i]) => +i); ciezkie.proba = {}; oznaczZle(dlugo); });   // zwykłe zamknięcie strony w trakcie kompilacji to nie awaria, chyba że trwała już długo
+function naDobry(i) { ciezkie.zle = ciezkie.zle.filter(x => x !== i); if (i && !ciezkie.dobre.includes(i)) ciezkie.dobre.push(i); zapiszW(); }
+function oznaczZle(L) { for (const i of L) { delete ciezkie.proba[i]; if (i && !ciezkie.zle.includes(i)) ciezkie.zle.push(i); ciezkie.dobre = ciezkie.dobre.filter(x => x !== i); } ciezkie.t = Date.now(); zapiszW(); }
+zapiszW(); addEventListener('pagehide', () => { const P = Object.entries(ciezkie.proba); if (!P.length) return; const dlugo = P.filter(([, t]) => Date.now() - t > 300000).map(([i]) => +i); ciezkie.proba = {}; oznaczZle(dlugo); });   // zwykłe zamknięcie strony w trakcie kompilacji to nie awaria, chyba że trwała już ponad 5 minut
 // stan -> to, co ta przeglądarka naprawdę pokaże; wybór klienta w panelu i w PDF zostaje bez zmian
+const wariantStanu = s => (s.tlo === 'odsluch' ? 1 : s.tlo === 'salon' ? 2 : 0) + (s.zwrotnica === 'podstawa' ? 3 : 0);
 function wykonalny(s) {
-  const zly = i => ciezkie.zle.includes(i); let w = s.tlo === 'odsluch' ? 1 : s.tlo === 'salon' ? 2 : 0; const byl = w; if (w === 1 && zly(1)) w = 2; if (w === 2 && zly(2)) w = 0;
-  return {tlo: w === byl ? s.tlo : w ? 'salon' : 'cieple', zwrotnica: s.zwrotnica === 'podstawa' && zly(w + 3) ? 'ukryta' : s.zwrotnica};
+  const zly = i => ciezkie.zle.includes(i) || i === 4 && ciezkie.zle.includes(1), i = wariantStanu(s); if (!zly(i)) return {tlo: s.tlo, zwrotnica: s.zwrotnica};
+  const j = (i > 3 ? [i - 3, 3] : []).find(j => !zly(j) && ciezkie.dobre.includes(j)) ?? 0;   // najpierw to samo wnętrze bez zwrotnicy, potem zwrotnica w studiu, na końcu samo studio
+  return {tlo: j % 3 || s.tlo === 'studio' ? s.tlo : 'cieple', zwrotnica: j > 2 ? 'podstawa' : 'ukryta'};
 }
 function powiedzCiezkie() {
   const w = wykonalny(stan), inne = w.tlo !== stan.tlo, bez = w.zwrotnica !== stan.zwrotnica, k = inne || bez ? `${stan.tlo}|${stan.zwrotnica}` : ''; if (k === mowione) return; mowione = k; if (!k) return;
-  toast(`Ta przeglądarka nie poradziła sobie z widokiem: ${NAZWY_W[(stan.tlo === 'odsluch' ? 1 : stan.tlo === 'salon' ? 2 : 0) + (stan.zwrotnica === 'podstawa' ? 3 : 0)]}. Pokazuję ${inne ? WNETRZA[w.tlo] : 'go'}${bez ? ' bez zwrotnicy' : ''}.`, 'Spróbuj jeszcze raz', () => { ciezkie.zle = []; zapiszW(); mowione = ''; pokaz(); });
+  toast(`Ta przeglądarka nie poradziła sobie z widokiem: ${NAZWY_W[wariantStanu(stan)]}. Pokazuję ${inne ? 'ciepłe studio' : 'go'}${bez ? ' bez zwrotnicy' : ''}.`, 'Spróbuj jeszcze raz', () => { ciezkie.zle = []; zapiszW(); mowione = ''; pokaz(); });
+}
+// ---------- pasek postępu przy pierwszym wejściu do salonu, pokoju odsłuchowego i przy odsłonięciu zwrotnicy
+// Dotychczasowy widok działa dalej, a karta u góry mówi, który krok trwa. Pobieranie plików ma prawdziwy postęp. Kompilacji programu przeglądarka nie mierzy, więc w jej trakcie
+// pasek idzie według czasu: zapamiętanego z tej przeglądarki albo szacowanego z wielkości programu (WIELKOSC, tys. instrukcji). Zwalnia, gdy trwa dłużej, i nie dochodzi do końca kroku przed czasem.
+const KLUCZ_CZ = 'gws-czas-widokow', WIELKOSC = [18, 55.7, 27.4, 25.8, 44.6, 35.1], CO_WCZYTUJE = ['', 'pokój odsłuchowy', 'salon', 'zwrotnicę w podstawie', 'pokój odsłuchowy ze zwrotnicą', 'salon ze zwrotnicą'], POKAZ_WCZ = 400;
+let czasyW = {}; try { const c = JSON.parse(localStorage.getItem(KLUCZ_CZ)); if (c && typeof c === 'object') czasyW = c; } catch {}
+// Zapisujemy tylko kroki od 1 s w górę: krótszy znaczy, że program był w pamięci przeglądarki, a za tydzień może go tam nie być.
+function zapamietajCzas(nazwa, s) { const m = /^(trace|plan)\((\d),(\d)\)$/.exec(nazwa), k = m && m[1] + (+m[2] + 3 * m[3]); if (!k || !(s >= 1) || czasyW[k] === (s = +s.toFixed(1))) return; czasyW[k] = s; try { localStorage.setItem(KLUCZ_CZ, JSON.stringify(czasyW)); } catch {} }
+function szacuj(k, i) {   // ile sekund potrwa krok
+  if (k === 'pliki') return 2; if (czasyW[k + i] > 0) return czasyW[k + i]; if (k === 'obraz') return 1.5;
+  const zn = WIELKOSC.map((w, j) => czasyW['trace' + j] / w).filter(x => x > 0), baza = aktywnySilnik?.czasyKomp.find(w => w.nazwa === 'trace(0)' && w.s >= 1); if (baza) zn.push(baza.s / WIELKOSC[0]);
+  return Math.max(1, WIELKOSC[i] * (zn.length ? zn.reduce((a, b) => a + b) / zn.length : .25)) * (k === 'plan' ? .35 : 1);
+}
+const poCzasie = x => x < .8 ? x : .8 + .17 * (1 - Math.exp((.8 - x) / .6));   // x = 1: minął szacowany czas
+function opisKroku(q) {
+  const mb = x => (x / 1e6).toFixed(1).replace('.', ',');
+  return q.k === 'kolejka' ? `kończę poprzedni widok (${NAZWY_W[q.idx]})` : q.k === 'pliki' ? `pobieram wyposażenie pokoju${q.mam ? `, ${mb(Math.min(q.mam, q.razem))} z ${mb(q.razem)} MB` : ''}`
+    : q.k === 'trace' ? `przygotowuję grafikę ${['studia', 'pokoju', 'salonu', 'zwrotnicy', 'zwrotnicy', 'salonu ze zwrotnicą'][q.idx]}` : q.k === 'plan' ? 'przygotowuję mapę części kolumny' : 'liczę pierwszy obraz';
+}
+// Postęp całości: {p: 0..1, n, z, opis, koniec}. sesja.bez: kroki gotowe, zanim klient poprosił o widok; nie liczą się do paska.
+function stanWczytywania(sesja) {
+  const s = aktywnySilnik, t = performance.now(), K = s.kroki(sesja.i); sesja.bez ??= new Set(K.filter(q => q.stan === 2).map(q => q.k + q.idx)); const L = K.filter(q => !sesja.bez.has(q.k + q.idx));
+  if (sesja.czeka === undefined) { const j = s.wToku, moj = j == null || K.some(q => q.idx === j); sesja.czeka = moj ? null : {k: 'kolejka', idx: j, od: t, est: Math.max(2, ...s.kroki(j).filter(q => q.stan === 1).map(q => szacuj(q.k, j) - (t - q.od) / 1000))}; }
+  if (sesja.czeka) L.unshift({...sesja.czeka, stan: s.wToku === sesja.czeka.idx ? 1 : 2});
+  let suma = 0, mam = 0, ter = null; L.forEach((q, n) => { const est = q.est ?? szacuj(q.k, q.idx); suma += est;
+    mam += est * (q.stan === 2 ? 1 : q.stan === 1 ? q.k === 'pliki' ? Math.min(.98, q.mam / q.razem || 0) : poCzasie((t - q.od) / 1000 / est) : 0); if (!ter && q.stan < 2) ter = [q, n + 1]; });
+  return {p: suma ? mam / suma : 1, n: ter?.[1] ?? L.length, z: L.length, opis: ter ? opisKroku(ter[0]) : 'gotowe', koniec: !ter};
+}
+const wK = document.createElement('div'); wK.id = 'wczyt'; wK.innerHTML = '<p><strong></strong><span aria-hidden="true"></span></p><i role="progressbar" aria-valuemin="0" aria-valuemax="100"><b></b></i><p><span role="status"></span><span aria-hidden="true"></span></p><small></small>'; $('toast').before(wK);
+const [wCo, wProc, wOpis, wCzas] = ['strong', 'p:first-child>span', '[role=status]', 'p:nth-of-type(2)>span:last-child'].map(q => wK.querySelector(q)), wPas = wK.querySelector('i'), wDop = wK.querySelector('small'), pisz = (e, t) => { if (e.textContent !== t) e.textContent = t; };
+let wcz = null, wczZnika = 0;
+function rysujWczyt(co, p, opis, sek) { const pr = Math.min(p >= 1 ? 100 : 99, Math.floor(p * 100)); pisz(wCo, co); pisz(wProc, pr + '%'); wPas.setAttribute('aria-valuenow', pr); wPas.setAttribute('aria-label', co); wK.style.setProperty('--p', p); pisz(wOpis, opis); pisz(wCzas, sek >= 1 ? sek + ' s' : '');
+  pisz(wDop, sek < 20 ? 'Kolumnę możesz w tym czasie obracać i zmieniać.' : 'Za pierwszym razem może to potrwać nawet kilka minut. Kolumnę możesz w tym czasie obracać i zmieniać.'); }
+function koniecWczytywania(gotowe) {
+  if (!wcz) return; const w = wcz; clearInterval(w.iv); wcz = null; pisz($('nWn'), ''); clearTimeout(wczZnika); const schowaj = () => { wK.classList.remove('jest'); $('toast').parentNode.classList.remove('wczytuje'); };
+  if (!w.widac) return; if (!gotowe) return schowaj(); rysujWczyt(w.co, 1, 'Gotowe', 0); wczZnika = setTimeout(schowaj, 700);
+}
+function pilnujWczytywania() {
+  const s = silnik, i = wariantStanu(wykonalny(stan)); if (wcz?.i === i) return; const widac = !!wcz?.widac;
+  if (!s || s.martwy || s.programy[i]) return koniecWczytywania(false); if (wcz) clearInterval(wcz.iv); clearTimeout(wczZnika);
+  const w = wcz = {i, od: performance.now(), max: 0, widac, co: 'Wczytuję ' + CO_WCZYTUJE[i > 3 && s.programy[i - 3] ? 3 : i], iv: 0};
+  const krok = () => {
+    if (s.martwy) return koniecWczytywania(false); const q = stanWczytywania(w); if (q.koniec) return koniecWczytywania(true); const t = performance.now() - w.od, sek = Math.floor(t / 1000);
+    const wn = i % 3; pisz($('nWn'), wn && !s.programy[wn] && !s.programy[i] ? `wczytuję ${wn === 1 ? 'pokój' : 'salon'}…${sek >= 3 ? ` (${sek} s)` : ''}` : '');
+    w.max = Math.max(w.max, q.p); if (!w.widac && t < POKAZ_WCZ && !s.wprost) return;   // krótkie wczytanie z pamięci przeglądarki nie błyska kartą
+    rysujWczyt(w.co, w.max, `Krok ${q.n} z ${q.z}: ${q.opis}`, sek); if (!w.widac || !wK.classList.contains('jest')) { w.widac = true; wK.classList.add('jest'); $('toast').parentNode.classList.add('wczytuje'); }
+  };
+  w.iv = setInterval(krok, 200); krok();
 }
 const doSilnika = () => ({...stan, ...wykonalny(stan), fornir: FORNIRY[stan.fornir], fornirF: FORNIRY[fornirFrontu()], swiatlo: {kier: stan.kier, wys: stan.wys, odl: stan.odl, moc: stan.moc}});
 function pokaz() {
@@ -181,12 +234,10 @@ function pokaz() {
     $(id).querySelector('label').setAttribute('aria-pressed', !jest); $(id).querySelector('input').value = stan[k]; }
   for (const [k, , , , , f] of WSZ) { const e = $(k), [a, b] = zakres(stan, k); e.min = a; e.max = b; e.value = stan[k]; e.style.setProperty('--p', (stan[k] - a) / (b - a || 1) * 100 + '%'); $('o-' + k).textContent = f(stan[k]); }
   $('razem').checked = stan.razem; $('nZapis').textContent = JSON.stringify(konstrukcja(stan)) === zapisane ? 'Konstrukcja zapisana' : 'Niezapisane zmiany konstrukcji'; $('cofnij').disabled = !hist.length; tarcza();
-  if (silnik && wykonalny(stan).tlo === 'odsluch' && !silnik.programy[1]) {
-    if (!window.__wnT) { window.__wnT = performance.now(); window.__wnIv = setInterval(() => { const el = $('nWn'); if (!el || !window.__wnT) return; const s = Math.floor((performance.now() - window.__wnT) / 1000); el.textContent = s >= 3 ? `wczytuję pokój… (${s} s)` : 'wczytuję pokój…'; }, 500); }
-    $('nWn').textContent = 'wczytuję pokój…';
-    silnik.wnetrze().then(() => { clearInterval(window.__wnIv); window.__wnT = 0; $('nWn').textContent = ''; }, e => { clearInterval(window.__wnIv); window.__wnT = 0; console.error(e); const m = String(e?.message ?? e); $('nWn').textContent = 'nie udało się wczytać pokoju'; const t = $('toast'); if (t) { t.textContent = `Pokój odsłuchowy niedostępny na tym urządzeniu (${m.slice(0, 140)}).`; t.classList.add('jest'); setTimeout(() => t.classList.remove('jest'), 6500); } });
-  } else { clearInterval(window.__wnIv); window.__wnT = 0; $('nWn').textContent = ''; }
-  if (silnik) { silnik.ustaw(doSilnika()); silnik.ruszono(); maskownica(); powiedzCiezkie(); }
+  if (silnik && wykonalny(stan).tlo === 'odsluch' && !silnik.programy[1]) silnik.wnetrze().catch(e => {
+    if (e?.pominiety) return; console.error(e); const m = String(e?.message ?? e), i = wariantStanu(wykonalny(stan)); if (i % 3 !== 1) return;   // po nieudanej kompilacji zamiennik wszedł już przez naZly
+    koniecWczytywania(false); $('nWn').textContent = 'nie udało się wczytać pokoju'; toast(`Pokój odsłuchowy niedostępny na tym urządzeniu (${m.slice(0, 140)}).`, '', null, 6500); });
+  if (silnik) { silnik.ustaw(doSilnika()); silnik.ruszono(); maskownica(); powiedzCiezkie(); pilnujWczytywania(); }
   try { localStorage.setItem(KLUCZ, JSON.stringify(bezKonstrukcji(stan))); localStorage.setItem('gws-bez-zmian', +(JSON.stringify(stan) === JSON.stringify({...BAZA}))); } catch {}
   dispatchEvent(new Event('stan'));
 }
@@ -341,6 +392,8 @@ function zapamietajWidok() {
   try { const m = Math.min(1, 1440 / silnik.W), x = document.createElement('canvas'); x.width = silnik.W * m; x.height = silnik.H * m; silnik.naEkran(); x.getContext('2d').drawImage(c, 0, 0, x.width, x.height); localStorage.setItem('gws-podglad-1', JSON.stringify({k, w: c.clientWidth, h: c.clientHeight, obraz: x.toDataURL('image/jpeg', .84)})); } catch {}
 }
 let cpu = ''; navigator.userAgentData?.getHighEntropyValues?.(['architecture', 'bitness', 'wow64']).then(v => { cpu = `${v.architecture || '?'} ${v.bitness || '?'}-bit${v.wow64 ? ', przeglądarka 32-bitowa' : ''}`; }).catch(() => {});   // do raportu: czy to Windows na ARM
+// Znak wyniku ∞ − ∞ zależy od procesora, dla którego skompilowano przeglądarkę: x86 daje minus, ARM plus. System Windows na ARM podaje „arm” także przeglądarce emulowanej.
+const kodCpu = () => { const f = new Float32Array(1), b = new Uint8Array(f.buffer); f[0] = Infinity; f[0] = f[0] - f[0]; return b[3] === 255 ? 'program x86' : b[3] === 127 ? 'program ARM' : 'program nieznany'; };
 let etapStart = 'inicjalizacja', aktywnySilnik = null, dziala = false;   // dziala: pierwsza klatka już była, więc późniejsza utrata kontekstu to nie błąd startu
 function urlZParam(zmiany) {
   const u = new URL(location.href);
@@ -419,7 +472,9 @@ function blad(e, etap = etapStart) {
     `MAX_FRAGMENT_UNIFORM_VECTORS: ${k.maxFragUniforms ?? '—'} | MAX_VERTEX_UNIFORM_VECTORS: ${k.maxVertUniforms ?? '—'}`,
     `contextLost: ${takNie(k.contextLost)} | gl.getError: ${k.glErr ?? '—'}`,
     ...(aktywnySilnik ? [`Od otwarcia: ${Math.round(performance.now() / 60000)} min | pomiar: ${aktywnySilnik.fence ? 'znaczniki' : 'odczyt piksela'} | przerwy: ${aktywnySilnik.przerwy.join(', ') || 'brak'}`] : []),
-    `Programy odrzucone: ${ciezkie.zle.map(i => NAZWY_W[i]).join(', ') || 'brak'} | procesor: ${cpu || '—'}`,
+    `Programy odrzucone: ${ciezkie.zle.map(i => NAZWY_W[i]).join(', ') || 'brak'} | sprawdzone: ${ciezkie.dobre.map(i => NAZWY_W[i]).join(', ') || 'brak'}`,
+    ...(aktywnySilnik ? [`Kompilacje: ${aktywnySilnik.opisKompilacji()}`] : []),
+    `Procesor: ${cpu || '—'}, przeglądarka działa jako ${kodCpu()} | ${document.querySelector('.wersja')?.textContent ?? ''}`,
     `Przeglądarka: ${navigator.userAgent}`,
     `Adres: ${location.href}`,
   ];
@@ -465,7 +520,7 @@ function blad(e, etap = etapStart) {
 }
 // Kontekst przepadł (uśpienie, reset sterownika, awaria procesu grafiki). Najpierw silnik i zegary stają, dopiero potem powstaje karta; nic tu nie pyta karty graficznej.
 function utrata(e) {
-  e.preventDefault(); padly = [...(aktywnySilnik?.probne ?? [])]; oznaczZle(padly); aktywnySilnik?.zakoncz?.(); uspij(); clearInterval(window.__wnIv); window.__wnT = 0; $('toast').classList.remove('jest');
+  e.preventDefault(); padly = [...(aktywnySilnik?.probne ?? [])]; oznaczZle(padly); aktywnySilnik?.zakoncz?.(); uspij(); koniecWczytywania(false); $('toast').classList.remove('jest');
   blad(new Error('utracony kontekst WebGL (webglcontextlost)'), etapStart);
 }
 // Przeglądarka oddaje kontekst, ale pusty: bez tekstur, buforów i programów. three.js odtworzyłoby je w środku klatki, kompilując shadery w wątku strony
@@ -474,6 +529,7 @@ function odzyskanie(e) { e.stopImmediatePropagation(); const p = $('kartaStan');
 // Karta od kilkunastu sekund nie kończy zleconej pracy: strona działa dalej, tylko obraz czeka.
 function zajeta(tak) { if (tak) toast('Karta graficzna długo nie odpowiada. Obraz wróci sam, gdy skończy pracę.', 'Odśwież stronę', () => location.reload(), 0); else { clearTimeout(toastT); $('toast').classList.remove('jest'); } }
 
+const CZEKAM_NA_WIDOK = 8000;
 async function start(zap) {
   window.__appStart = true;
   if (zap?.stan) { stan = poprawny(zap.stan); hist = zap.hist ?? []; tryb = zap.tryb === 'konstruktor' ? 'konstruktor' : 'klient'; odlozone = zap.odlozone ?? null; zapisane = zap.zapisane ?? zapisane; }
@@ -483,15 +539,19 @@ async function start(zap) {
     etapStart = 'tworzenie silnika WebGL';
     window.start?.etap?.('Tworzę silnik WebGL…', .03);
     c.addEventListener('webglcontextlost', utrata); c.addEventListener('webglcontextrestored', odzyskanie);   // przed three.js, które podpina się w konstruktorze silnika
-    const s = new Silnik(c); aktywnySilnik = s; s.naZmiane = budz; s.naWolna = odRazu; s.naZajeta = zajeta; s.naProbe = naProbe; s.naZly = i => { oznaczZle([i]); mowione = ''; if (silnik) pokaz(); };
+    const s = new Silnik(c); aktywnySilnik = s; s.naZmiane = budz; s.naWolna = odRazu; s.naZajeta = zajeta; s.naProbe = naProbe; s.naDobry = naDobry; s.naCzas = zapamietajCzas; s.naZly = i => { oznaczZle([i]); mowione = ''; if (silnik) pokaz(); };
     etapStart = 'wczytywanie tekstur i kompilacja shaderów';
-    const zPokojem = wykonalny(stan).tlo === 'odsluch', wczytajPokoj = () => s.wnetrze().then(() => 1, err => { console.warn('Pokój odsłuchowy niedostępny na starcie:', err); return 0; });
+    // Pokój, salon albo zwrotnica z zapisanych ustawień: ekran startowy czeka na ten program najwyżej 8 s, potem klient dostaje studio z paskiem postępu, a jego widok wchodzi, gdy będzie gotowy.
+    const naStart = wariantStanu(wykonalny(stan)), zPokojem = naStart % 3 === 1, czekajNa = x => {
+      const w = {i: naStart}, mow = () => { const q = stanWczytywania(w); if (!q.koniec) window.start?.etap?.(`${CO_WCZYTUJE[naStart].replace(/^./, l => l.toUpperCase())}: ${q.opis}`, .05); }, iv = setInterval(mow, 200); mow();
+      return Promise.race([x, new Promise(r => setTimeout(r, CZEKAM_NA_WIDOK, 2))]).finally(() => clearInterval(iv)); }, wczytajPokoj = () => s.wnetrze().then(() => 1, err => { console.warn('Pokój odsłuchowy niedostępny na starcie:', err); return 0; });
     const pokoj = zPokojem && !s.oszczedny ? wczytajPokoj() : 0;   // Opera i Android: dopiero po podstawowych programach, żeby dwie ciężkie kompilacje nie szły naraz
     await s.wczytaj(stan.tlo === 'salon' || stan.tlo === 'odsluch' || !!(FORNIRY[stan.fornir].prosty || FORNIRY[fornirFrontu()].prosty));
-    if (zPokojem) { window.start?.etap?.('Wczytuję pokój odsłuchowy…', .05); if (!await (pokoj || wczytajPokoj()) && !ciezkie.zle.includes(1)) stan.tlo = 'salon'; }
+    if (zPokojem) { if (!await czekajNa(pokoj || wczytajPokoj()) && !ciezkie.zle.includes(1)) stan.tlo = 'cieple'; }
+    else if (naStart) { await czekajNa(s.wariantProg(naStart % 3, naStart > 2 ? 1 : 0).catch(err => console.warn('Widok niedostępny na starcie:', err))); }
     etapStart = 'konfiguracja sceny';
     window.start?.etap?.('Konfiguruję scenę…', .07);
-    s.prosty.catch(() => {}).then(() => probki(s.obrazy)).then(() => dispatchEvent(new Event('stan'))); silnik = s; window.silnik = s; s.ustaw(doSilnika());
+    s.prosty.catch(() => {}).then(() => probki(s.obrazy)).then(() => dispatchEvent(new Event('stan'))); silnik = s; window.silnik = s; if (naStart && !s.programy[naStart] && !(zPokojem && s.programy[1])) s.ustaw({...doSilnika(), tlo: stan.tlo === 'studio' ? 'studio' : 'cieple', zwrotnica: 'ukryta'}); s.ustaw(doSilnika());
     const r = c.parentNode.getBoundingClientRect(); s.rozmiar(r.width, r.height, devicePixelRatio || 1, window.uklad.dol()); window.uklad.start();
     Object.assign(s.widok, doWidoku(kadr(0))); masCel = stan.zalozona ? 0 : 1; ustawMas(masCel); pokaz();
     const roz = new ResizeObserver(() => { const r = c.parentNode.getBoundingClientRect(); if (r.width > 8 && r.height > 8) s.rozmiar(r.width, r.height, devicePixelRatio || 1, window.uklad.dol()); }); roz.observe(c.parentNode);
@@ -530,7 +590,7 @@ function diag() {
       ['MAX_TEXTURE_SIZE', k.maxTex], ['MAX_TEXTURE_IMAGE_UNITS', k.maxJedn, k.maxJedn < 16 ? '#8a6d00' : ''], ['DPR', devicePixelRatio], ['rozmiar bufora', `${s.W} × ${s.H} (${liczba(s.W * s.H / 1e6)} Mpx)`],
       ...(k.shaderBlad ? [['shaderBlad', k.shaderBlad, '#b3261e']] : []),
       ['profil', `${s.jakosc === 'wysoka' ? 'wysoka jakość' : 'auto'}, limit ${liczba(s.limit() / 1e6)} Mpx`], ['poziom / sufit', `${s.poziom} / ${s.sufit}`], ['FPS w ruchu', fps],
-      ['zmiany poziomu', s.dziennik.join(', ') || '—'], ['pomiar ruchu', s.fence ? 'gl.fenceSync' : 'odczyt piksela co 4 klatki'], ['praca teraz', klatkaId ? 'liczę obraz' : 'odpoczywam (obraz gotowy, karta bez pracy)'], ['przerwy', s.przerwy.join(', ') || 'brak'], ['odświeżanie ekranu (szac.)', `ok. ${Math.round(1000 / s.okres)} Hz`],
+      ['zmiany poziomu', s.dziennik.join(', ') || '—'], ['kompilacje', s.opisKompilacji()], ['procesor', `${cpu || '—'}, ${kodCpu()}`], ['pomiar ruchu', s.fence ? 'gl.fenceSync' : 'odczyt piksela co 4 klatki'], ['praca teraz', klatkaId ? 'liczę obraz' : 'odpoczywam (obraz gotowy, karta bez pracy)'], ['przerwy', s.przerwy.join(', ') || 'brak'], ['odświeżanie ekranu (szac.)', `ok. ${Math.round(1000 / s.okres)} Hz`],
       ['32 próbki', c ? `${liczba(c.ms / 1000)} s (${WNETRZA[c.tlo] ?? c.tlo}, ${liczba(c.px / 1e6)} Mpx)` : '— (czekam na zdjęcie)'], ['wnętrze', WNETRZA[s.s.tlo]],
       ['domknięcie tła (2. bufor)', s.domkBlad ? `wyłączone: ${s.domkBlad}` : !s.domkWl ? 'wyłączone' : s.domk ? 'liczy się w tle' : s.ostatnieDomk ? `włączone, ostatnio ${s.ostatnieDomk.rodzaj}: ${s.ostatnieDomk.n} próbek w ${liczba(s.ostatnieDomk.ms / 1000)} s (${s.ostatnieDomk.klatki} klatek)` : 'włączone', s.domkBlad ? '#8a6d00' : ''],
       ['próbkowanie adaptacyjne', s.adaptBlad ? `wyłączone (uAdaptive = 0): ${s.adaptBlad}` : !s.uAdaptive ? 'wyłączone (uAdaptive = 0)' : s.ostatniaAdapt?.wl ? `włączone (RGBA32F), ostatnie pełne zdjęcie ${liczba(s.ostatniaAdapt.ms / 1000)} s` : 'włączone (RGBA32F)', s.adaptBlad ? '#8a6d00' : ''], ['przeglądarka', navigator.userAgent]];

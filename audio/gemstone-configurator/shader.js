@@ -35,6 +35,9 @@ uniform vec3 uAmb;
 uniform int uNo;uniform float uNh;uniform bool uNcz;   // nóżki: rodzaj (0 brak), wysokość (o tyle podłoga jest niżej), czy czarne
 uniform int uZw,uPcb,uTf;   // zwrotnica: 0 ukryta, 1 w podstawie; płytka: 0 mleczna, 1 czarna, 2 zielona; faktura maskownicy: 0 len, 1 plecionka, 2 jodełka, 3 koszyk, 4 melanż
 #define ZF (-uNh)
+// ZERO jest zawsze zerem, ale kompilator o tym nie wie. Direct3D (FXC) rozwija pętle o znanej liczbie obrotów na kopie: same nóżki robiły się z 4 x 8 = 32 brył
+// i pokój odsłuchowy w Operze na Windows ARM kompilował się ponad 2 minuty. Każda pętla z większą zawartością zaczyna się więc od ZERO, a nie od 0.
+#define ZERO min(uStart,0)
 
 // ---------- liczby losowe: ciągi równomierne dla pierwszych wymiarów, potem zwykły szum
 uint rs;
@@ -53,6 +56,7 @@ bool slab(vec3 ro,vec3 iv,vec3 a,vec3 b,out float t0,out float t1,out vec3 n){
   t0=max(max(mn.x,mn.y),mn.z);t1=min(min(mx.x,mx.y),mx.z);
   n=-sign(iv)*(t0==mn.x?vec3(1,0,0):t0==mn.y?vec3(0,1,0):vec3(0,0,1));
   return t1>max(t0,0.);}
+bool wPud(vec3 ro,vec3 iv,vec3 a,vec3 b,float tm){vec3 p=(a-ro)*iv,q=(b-ro)*iv,mn=min(p,q),mx=max(p,q);float t0=max(max(mn.x,mn.y),mn.z);return min(min(mx.x,mx.y),mx.z)>max(t0,0.)&&t0<tm;}   // jak slab(), ale tylko: czy strefa jest po drodze
 float wy(float y){float t=(y-uT)/uDC;return mix(uWc,uWk,t)-uWyg*sin(PI*t);}
 float dwy(float y){float t=(y-uT)/uDC;return(uWk-uWc-uWyg*PI*cos(PI*t))/uDC;}
 bool hBox(vec3 ro,vec3 iv,vec3 a,vec3 b,float tm,out float t,out vec3 n){float t1;return slab(ro,iv,a,b,t,t1,n)&&t>0.&&t<tm;}
@@ -63,7 +67,7 @@ bool hCab(vec3 ro,vec3 rd,vec3 iv,float tm,out float t,out vec3 n){
   vec3 p=ro+rd*a;float f0=abs(p.x)-wy(p.y);
   if(f0<=0.){t=a;return we;}
   float s=sign(p.x);p=ro+rd*b;float f1=s*p.x-wy(p.y);if(f1>=0.)return false;
-  for(int i=0;i<7;i++){t=(a*f1-b*f0)/(f1-f0);p=ro+rd*t;float f=s*p.x-wy(p.y);
+  for(int i=ZERO;i<7;i++){t=(a*f1-b*f0)/(f1-f0);p=ro+rd*t;float f=s*p.x-wy(p.y);
     if(abs(f)<.002)break;
     if(f>0.){a=t;f0=f;f1*=.5;}else{b=t;f1=f;f0*=.5;}}
   if(t>tm)return false;
@@ -72,7 +76,7 @@ float sdR(vec3 p){vec3 q=abs(p-(uGa+uGb)*.5)-(uGb-uGa)*.5+2.5;return length(max(
 bool hGr(vec3 ro,vec3 rd,vec3 iv,float tm,out float t,out vec3 n){ // maskownica pływająca 2,5 mm nad frontem z cofniętą czarną ramką dystansową
   float t1=tm,t2=tm,b;vec3 n1,n2;bool ok=false;
   if(slab(ro,iv,uGa,uGb,t1,b,n1)&&t1>0.&&t1<tm){
-    for(int i=0;i<14;i++){float d=sdR(ro+rd*t1);if(d<.02)break;t1+=d;if(t1>b){t1=tm;break;}}
+    for(int i=ZERO;i<14;i++){float d=sdR(ro+rd*t1);if(d<.02)break;t1+=d;if(t1>b){t1=tm;break;}}
     if(t1<tm&&t1<=b){vec3 p=ro+rd*t1-(uGa+uGb)*.5,q=abs(p)-(uGb-uGa)*.5+2.5;n1=normalize(max(q,1e-4)*sign(p));t=t1;n=n1;ok=true;}}
   vec3 ra=vec3(uGa.x+3.5,uGb.y-.1,uGa.z+3.5),rb=vec3(uGb.x-3.5,uGb.y+2.5,uGb.z-3.5);
   if(hBox(ro,iv,ra,rb,ok?t:tm,t2,n2)){t=t2;n=n2;ok=true;}
@@ -93,17 +97,18 @@ float hW(vec2 q){float r=length(q),res=0.;
   else if(r>73.6){float t=clamp((86.8-r)/13.2,0.,1.);res=2.4+2.2*t+2.6*(1.-pow(abs(sin(2.*PI*t)),.75));}
   else if(r>34.6){float y=7.2+21.8*pow((73.6-r)/40.,.86);
     if(r<38.4)y=min(y,27.2-1.5*sqrt(max(0.,1.-(r-36.5)*(r-36.5)/3.7)));
-    for(int i=0;i<2;i++){float a=i==0?3.2987:3.735;vec2 e=vec2(cos(a),sin(a)),p=q-44.5*e;float g=dot(p,e)/3.6,w=(p.y*e.x-p.x*e.y)/2.;g=1.-g*g-w*w;if(g>0.)y-=1.9*sqrt(g);}
+    for(int i=ZERO;i<2;i++){float a=i==0?3.2987:3.735;vec2 e=vec2(cos(a),sin(a)),p=q-44.5*e;float g=dot(p,e)/3.6,w=(p.y*e.x-p.x*e.y)/2.;g=1.-g*g-w*w;if(g>0.)y-=1.9*sqrt(g);}
     res=y;}
   else res=60.4-sqrt(max(0.,2247.-r*r));
   return res;}
 // zwraca: 0 promień wychodzi, 1 trafienie
 int wWoof(vec3 o,vec3 d,float t0,out float t,out vec3 n){t=t0;
-  for(int i=0;i<60;i++){vec3 p=o+d*t;vec2 q=vec2(p.x,p.z-uNz);if(p.y<-.01)return 0;
+  for(int i=ZERO;i<60;i++){vec3 p=o+d*t;vec2 q=vec2(p.x,p.z-uNz);if(p.y<-.01)return 0;
     if(dot(q,q)>10120.){n=vec3(-normalize(q).x,0.,-normalize(q).y);return 1;}
     float g=hW(q)-p.y;if(g<.025)break;t+=max(g*.42,.03);}
   vec3 p=o+d*t;vec2 q=vec2(p.x,p.z-uNz);float e=.12;
-  n=normalize(vec3(hW(q+vec2(e,0.))-hW(q-vec2(e,0.)),-2.*e,hW(q+vec2(0.,e))-hW(q-vec2(0.,e))));return 1;}
+  vec3 g=vec3(0.,-2.*e,0.);for(int i=ZERO;i<4;i++){vec2 k=i<2?vec2(1.,0.):vec2(0.,1.);float s=(i&1)==0?1.:-1.;g.xz+=k*(s*hW(q+k*(s*e)));}
+  n=normalize(g);return 1;}
 // ---------- wysokotonowy AMT: 16 szczelin, za nimi plisowana folia
 float szcz(vec2 q){float k=floor(q.y/6.23);if(k<-8.||k>7.)return 9.;q.y-=(k+.5)*6.23;q.x=max(abs(q.x)-6.8,0.);return length(q)-2.35;}
 int wAmt(vec3 o,vec3 d,bool wew,out float t,out vec3 n){vec2 c=vec2(0.,uAz);n=vec3(0.,-1.,0.);
@@ -114,7 +119,7 @@ int wAmt(vec3 o,vec3 d,bool wew,out float t,out vec3 n){vec2 c=vec2(0.,uAz);n=ve
 // ---------- bas-refleks: wyoblony wylot i tunel 70 mm w spodzie skrzynki
 float sdP(vec3 p){float r=length(p.xy-vec2(0.,uYt)),z=p.z-uZ0;return z>15.?35.-r:r<50.?length(vec2(r-50.,z-15.))-15.:.0;}
 int wPort(vec3 o,vec3 d,float t0,out float t,out vec3 n){t=t0;n=vec3(0,0,-1);
-  for(int i=0;i<48;i++){vec3 p=o+d*t;float z=p.z-uZ0;if(z<-.02)return 0;if(z>210.)return 1;float g=sdP(p);if(g<.03)break;t+=max(g,.04);}
+  for(int i=ZERO;i<48;i++){vec3 p=o+d*t;float z=p.z-uZ0;if(z<-.02)return 0;if(z>210.)return 1;float g=sdP(p);if(g<.03)break;t+=max(g,.04);}
   vec3 p=o+d*t;float r=length(p.xy-vec2(0.,uYt)),z=p.z-uZ0;vec2 e=(p.xy-vec2(0.,uYt))/r;
   n=z>15.?vec3(-e,0.):r<50.?normalize(vec3(e*(r-50.),z-15.)):vec3(0,0,-1);return 1;}
 bool wNs(vec2 p){p.y-=uNz;return dot(p,p)<10120.;}
@@ -126,15 +131,15 @@ bool lok(int i){return i<=6||(i>=9&&i<=11)||i>=36;}
 // ścięty stożek o osi pionowej: promień ra na wysokości za, rb na zb
 bool hStz(vec3 ro,vec3 rd,vec2 c,float za,float zb,float ra,float rb,float tm,out float t,out vec3 n){vec2 o=ro.xy-c;float k=(rb-ra)/(zb-za),q=ra+k*(ro.z-za),A=dot(rd.xy,rd.xy)-k*k*rd.z*rd.z,B=dot(o,rd.xy)-k*q*rd.z,C=dot(o,o)-q*q,D=B*B-A*C;
   float z0=((rd.z>0.?za:zb)-ro.z)/rd.z;t=1e9;bool j=false;vec2 e=o+rd.xy*z0;float rr=rd.z>0.?ra:rb;if(z0>0.&&dot(e,e)<rr*rr){t=z0;n=vec3(0,0,-sign(rd.z));j=true;}
-  if(D>0.){D=sqrt(D);for(int i=0;i<2;i++){float s=(-B+(i==0?-D:D))/(abs(A)<1e-7?1e-7:A),z=ro.z+rd.z*s;if(s>0.&&s<t&&z>=za&&z<=zb&&q+k*rd.z*s>0.){vec2 v=o+rd.xy*s;vec3 m=normalize(vec3(v/max(length(v),1e-5),-k));if(dot(m,rd)<0.){t=s;n=m;j=true;}}}}
+  if(D>0.){D=sqrt(D);for(int i=ZERO;i<2;i++){float s=(-B+(i==0?-D:D))/(abs(A)<1e-7?1e-7:A),z=ro.z+rd.z*s;if(s>0.&&s<t&&z>=za&&z<=zb&&q+k*rd.z*s>0.){vec2 v=o+rd.xy*s;vec3 m=normalize(vec3(v/max(length(v),1e-5),-k));if(dot(m,rd)<0.){t=s;n=m;j=true;}}}}
   return j&&t<tm;}
 #define NG(I) {h.t=t;h.id=I;h.n=n;z=true;if(cien)return true;}
 float nK(){return uNh/(uNo==1?41.:48.5);}                                         // wysokości części są podane dla nóżki 41 lub 48,5 mm i skalują się z suwakiem
 vec2 nC(vec2 p){float a=uNo==1?34.:uNo==2?28.:24.,D=uT+uDC;return vec2(sign(p.x)*(uWB-a),p.y<D*.5?(uNo==1?a:uT*.5):D-a);}   // przednie kolce są wkręcone w środek grubości płyty frontowej
 float nR(){return uNo==1?1.:min(1.,(uT-2.)/(uNo==2?28.:20.));}                  // kołnierz kolca nie może być szerszy niż front
 bool nozki(vec3 o,vec3 d,inout Hit h){float t,k=nK(),f=nR();vec3 n=vec3(0.,0.,1.);bool z=false;float D=uT+uDC;
-  for(int i=0;i<4;i++){vec2 c=nC(vec2((i&1)==0?-1.:1.,i<2?0.:D));
-    for(int j=0;j<8;j++){
+  for(int i=ZERO;i<4;i++){vec2 c=nC(vec2((i&1)==0?-1.:1.,i<2?0.:D));
+    for(int j=ZERO;j<8;j++){
       float za,zb,ra,rb;int id=NOGA;
       if(uNo==1){                                                                 // odsprzęgające: kielich, elastyczny rdzeń, stopa
         if(j==0){za=-5.;zb=0.;ra=14.;rb=14.;}
@@ -189,12 +194,12 @@ bool hRingZ(vec3 o,vec3 d,vec2 c,float ri,float ro,float za,float zb,float tm,ou
 // Terminale w tyle skrzyni (gdy zwrotnica jest ukryta): środek 38 mm nad spodem skrzyni (uZ0 + 38.).
 bool hTylTerm(vec3 o,vec3 d,vec3 iv,inout Hit h){
   float a,b,t;vec3 n;float yB=uT+uDC,zC=uZ0+38.,hwP=min(55.,uWk-12.);
-  if(!slab(o,iv,vec3(-hwP-2.,yB-.5,zC-20.),vec3(hwP+2.,yB+28.,zC+20.),a,b,n)||a>h.t)return false;
+  if(!wPud(o,iv,vec3(-hwP-2.,yB-.5,zC-20.),vec3(hwP+2.,yB+28.,zC+20.),h.t))return false;
   bool z=false;
   if(hBox(o,iv,vec3(-hwP,yB-.2,zC-18.),vec3(hwP,yB+2.2,zC+18.),h.t,t,n)){h.t=t;h.id=TERM_PL;h.n=n;z=true;}
   float y0=yB+2.2;
-  for(int k=0;k<2;k++){vec2 c=vec2(k==0?-22.:22.,zC);
-    for(int j=0;j<4;j++){
+  for(int k=ZERO;k<2;k++){vec2 c=vec2(k==0?-22.:22.,zC);
+    for(int j=ZERO;j<4;j++){
       float r=j==0?7.95:j==1?7.4:j==2?6.0:7.3;
       float ya=j==0?y0:j==1?y0+3.6:j==2?y0+6.8:y0+8.8;
       float yb=j==0?y0+3.6:j==1?y0+6.8:j==2?y0+8.8:y0+24.;
@@ -206,33 +211,33 @@ bool hZwrotnica(vec3 o,vec3 d,vec3 iv,inout Hit h){
   float hwZ=uWB-1.5,yF=uT+1.5,yR=uT+uDC-1.5,yM=.5*(yF+yR),yT=yR-22.,zPb=uB+6.0,zP=uB+8.8,zA=uB+47.,zB=uB+52.;
   float sx=hwZ/118.5,sy=(yR-yF)/307.,sk=min(sx,sy);
   vec2 zp=vec2(0.,yM);float a,b,t;vec3 n;bool z=false;
-  if(!slab(o,iv,vec3(-hwZ,yF,uB),vec3(hwZ,yR,uB+76.),a,b,n)||a>h.t)return false;
+  if(!wPud(o,iv,vec3(-hwZ,yF,uB),vec3(hwZ,yR,uB+76.),h.t))return false;
   #define ZW(I) {h.t=t;h.id=I;h.n=n;z=true;}
   // Płytka PCB (1 mm luzu wewnątrz 5 mm ścianek akrylowych zlicowanych z podstawą)
   if(hBox(o,iv,vec3(-hwZ+4.5,yF+1.5,zPb),vec3(hwZ-4.5,yR-4.5,zP),h.t,t,n))ZW(ZW_PCB)
   // Strefa 1: szczelina dylatacyjna 6 mm pod PCB (przewody OFC)
-  if(slab(o,iv,vec3(-hwZ,yF,uB),vec3(hwZ,yR,zPb+.5),a,b,n)&&a<h.t){
-    for(int k=0;k<6;k++){
+  if(wPud(o,iv,vec3(-hwZ,yF,uB),vec3(hwZ,yR,zPb+.5),h.t)){
+    for(int k=ZERO;k<6;k++){
       float xk=k<4?(k==0?48.:k==1?16.:k==2?-16.:-48.)*sx:(k==4?-22.:22.);
       float yk=k<4?yF+15.:yT,zk=k<4?uB+3.0:uB+3.2,ya=k<4?uT-.5:yT-36.;
       if(hCyl(o,d,vec2(xk,yk),2.0,zk,zPb+.2,h.t,t,n))ZW(ZW_CAP)
       if(hCylY(o,d,vec2(xk,zk),1.8,ya,yk,h.t,t,n))ZW(ZW_CAP)}}
   // Strefa 2: 4 narożne dystanse i śruby (zwinięte do 1 wywołania hCyl)
-  for(int k=0;k<4;k++){vec2 c=vec2((k&1)==0?-hwZ+11.:hwZ-11.,k<2?yF+11.:yR-11.);
-    for(int j=0;j<3;j++){
+  for(int k=ZERO;k<4;k++){vec2 c=vec2((k&1)==0?-hwZ+11.:hwZ-11.,k<2?yF+11.:yR-11.);
+    for(int j=ZERO;j<3;j++){
       float r=j==1?4.5:5.4,za=j==0?uB:j==1?zP:zB,zb=j==0?zPb:j==1?zA:zB+4.8;
       if(hCyl(o,d,c,r,za,zb,h.t,t,n))ZW(ZW_MET)}
     if(hKula(o,d,vec3(c,zB+4.8),3.0,h.t,t,n))ZW(ZW_MET)}
   // Strefa 3: symetryczne terminale wejściowe z tyłu podstawy (1 wywołanie hCyl)
-  if(slab(o,iv,vec3(-34.,yT-10.,zP),vec3(34.,yT+10.,uB+76.),a,b,n)&&a<h.t){
-    for(int k=0;k<2;k++){vec2 c=vec2(k==0?-22.:22.,yT);
-      for(int j=0;j<5;j++){
+  if(wPud(o,iv,vec3(-34.,yT-10.,zP),vec3(34.,yT+10.,uB+76.),h.t)){
+    for(int k=ZERO;k<2;k++){vec2 c=vec2(k==0?-22.:22.,yT);
+      for(int j=ZERO;j<5;j++){
         float r=j==0?4.2:j==1?7.95:j==2?7.4:j==3?6.0:7.3;
         float za=j==0?zP:j==1?uB+51.:j==2?uB+54.6:j==3?uB+57.8:uB+59.8;
         float zb=j==0?uB+51.:j==1?uB+54.6:j==2?uB+57.8:j==3?uB+59.8:uB+75.;
         if(hCyl(o,d,c,r,za,zb,h.t,t,n))ZW(j==0?ZW_MET:TERM)}}}
   // Strefa 4+5: wszystkie 4 cewki L1..L4 przez 1 wspólne wywołanie hRingZ
-  for(int ci=0;ci<4;ci++){
+  for(int ci=ZERO;ci<4;ci++){
     vec3 ro=ci==1?o.yzx:ci==2?o.xzy:o,rd=ci==1?d.yzx:ci==2?d.xzy:d;
     vec2 c2;float ri,ro2,za,zb;
     if(ci==0){c2=zp+vec2(64.*sx,-76.*sy);ri=10.*sk;ro2=26.*sk;za=zP+1.4;zb=zP+26.4*sk;
@@ -245,25 +250,25 @@ bool hZwrotnica(vec3 o,vec3 d,vec3 iv,inout Hit h){
       if(hCyl(o,d,c2,13.5*sk,zP,zP+1.2,h.t,t,n))ZW(ZW_CAP)}
     if(hRingZ(ro,rd,c2,ri,ro2,za,zb,h.t,t,n)){n=ci==1?n.zxy:ci==2?n.xzy:n;ZW(ZW_COIL)}}
   // Kondensatory C1, C2 (LPF) + C3, C4, Cb (HPF) — jedna pętla 5× zamiast 2 osobnych
-  for(int ci=0;ci<5;ci++){
+  for(int ci=ZERO;ci<5;ci++){
     vec2 pC=zp+(ci==0?vec2(66.*sx,-18.*sy):ci==1?vec2(64.*sx,96.*sy):ci==2?vec2(-64.*sx,-84.*sy):ci==3?vec2(-64.*sx,32.*sy):vec2(-38.*sx,-84.*sy));
     float rC=(ci==0?10.:ci==2?11.:ci==4?4.8:8.5)*sk,lC=(ci==0?20.:ci==2?21.:ci==4?10.:16.)*sk,rl=ci==4?.7:.95;
-    for(int j=0;j<2;j++){
+    for(int j=ZERO;j<2;j++){
       if(hCylY(o,d,vec2(pC.x,zP+1.5+rC),j==0?rC:rl,pC.y-lC-(j==0?0.:4.5*sk),pC.y+lC+(j==0?0.:4.5*sk),h.t,t,n))ZW(j==0?ZW_CAP:ZW_MET)}
-    for(int e=0;e<2;e++){
+    for(int e=ZERO;e<2;e++){
       if(hCyl(o,d,vec2(pC.x,pC.y+(e==0?-1.:1.)*(lC+4.5*sk)),rl,zP,zP+1.5+rC,h.t,t,n))ZW(ZW_MET)}}
   // Strefa 6 (ŚRODEK |x|<36: Cz, Cn, Rz, R1, R2, Rn + piny wyjściowe)
-  if(slab(o,iv,vec3(-36.*sx,yF,zP),vec3(36.*sx,yR-18.,zP+22.),a,b,n)&&a<h.t){
-    for(int k=0;k<2;k++){vec2 pB=zp+(k==0?vec2(16.*sx,-78.*sy):vec2(-18.*sx,18.*sy));vec2 hb=(k==0?vec2(13.,7.5):vec2(12.,7.))*sk;
+  if(wPud(o,iv,vec3(-36.*sx,yF,zP),vec3(36.*sx,yR-18.,zP+22.),h.t)){
+    for(int k=ZERO;k<2;k++){vec2 pB=zp+(k==0?vec2(16.*sx,-78.*sy):vec2(-18.*sx,18.*sy));vec2 hb=(k==0?vec2(13.,7.5):vec2(12.,7.))*sk;
       if(hBox(o,iv,vec3(pB-hb,zP+.5),vec3(pB+hb,zP+(k==0?18.:16.)*sk),h.t,t,n))ZW(ZW_BOX)}
-    for(int k=0;k<4;k++){
+    for(int k=ZERO;k<4;k++){
       vec2 pR=zp+(k==0?vec2(16.*sx,-34.*sy):k==1?vec2(-16.*sx,60.*sy):k==2?vec2(18.*sx,60.*sy):vec2(-18.*sx,96.*sy));
       float hl=(k==3?11.:13.)*sk,hw=(k==3?4.2:4.8)*sk,rh=(k==3?8.2:9.2)*sk;
       if(hBox(o,iv,vec3(pR.x-hl,pR.y-hw,zP+1.8),vec3(pR.x+hl,pR.y+hw,zP+1.8+rh),h.t,t,n))ZW(ZW_RES)
       if(hCylX(o,d,vec2(pR.y,zP+1.8+rh*.5),.82,pR.x-hl-3.5*sk,pR.x+hl+3.5*sk,h.t,t,n))ZW(ZW_MET)
-      for(int e=0;e<2;e++){if(hCyl(o,d,vec2(pR.x+(e==0?-1.:1.)*(hl+3.5*sk),pR.y),.82,zP,zP+1.8+rh*.5,h.t,t,n))ZW(ZW_MET)}}}
-  if(slab(o,iv,vec3(-54.*sx,yF+10.,zP),vec3(54.*sx,yF+20.,zP+6.),a,b,n)&&a<h.t){
-    for(int k=0;k<4;k++){float xp=(k==0?48.:k==1?16.:k==2?-16.:-48.)*sx;if(hCyl(o,d,vec2(xp,yF+15.),2.6,zP,zP+5.5,h.t,t,n))ZW(ZW_MET)}}
+      for(int e=ZERO;e<2;e++){if(hCyl(o,d,vec2(pR.x+(e==0?-1.:1.)*(hl+3.5*sk),pR.y),.82,zP,zP+1.8+rh*.5,h.t,t,n))ZW(ZW_MET)}}}
+  if(wPud(o,iv,vec3(-54.*sx,yF+10.,zP),vec3(54.*sx,yF+20.,zP+6.),h.t)){
+    for(int k=ZERO;k<4;k++){float xp=(k==0?48.:k==1?16.:k==2?-16.:-48.)*sx;if(hCyl(o,d,vec2(xp,yF+15.),2.6,zP,zP+5.5,h.t,t,n))ZW(ZW_MET)}}
   return z;}
 #endif
 // ---------- pokój: oś a w prawo wzdłuż ściany za kolumną, b od tej ściany ku widzowi, z w górę
@@ -306,7 +311,7 @@ float dyfH(vec2 c){float r=h1(c*1.7+vec2(3.,11.));return 24.+20.*floor(r*5.2);}
 bool hDyf(vec3 o,vec3 d,vec3 iv,float tm,out float t,out vec3 n){
   float a,b;vec3 m;const vec2 A=vec2(340.,330.);if(!slab(o,iv,vec3(A.x,0.,A.y),vec3(A.x+600.,126.,A.y+1200.),a,b,m)||a>tm)return false;
   a=max(a,0.);vec3 p=o+d*(a+.01);vec2 c=clamp(floor((p.xz-A)/50.),vec2(0.),vec2(11.,23.)),st=sign(d.xz),dt=abs(50.*iv.xz),nx=((c+max(st,0.))*50.+A-o.xz)*iv.xz;t=a;n=m;
-  for(int i=0;i<40;i++){float H=dyfH(c);if(o.y+d.y*t<H-.03)return t<tm&&t>0.;
+  for(int i=ZERO;i<40;i++){float H=dyfH(c);if(o.y+d.y*t<H-.03)return t<tm&&t>0.;
     float e=min(min(nx.x,nx.y),b);if(d.y<0.){float th=(H-o.y)*iv.y;if(th<=e&&th>0.){t=th;n=vec3(0,1,0);return t<tm;}}
     if(e>=b)return false;t=e;
     if(nx.x<nx.y){c.x+=st.x;nx.x+=dt.x;n=vec3(-st.x,0.,0.);}else{c.y+=st.y;nx.y+=dt.y;n=vec3(0.,0.,-st.y);}
@@ -315,17 +320,17 @@ bool hDyf(vec3 o,vec3 d,vec3 iv,float tm,out float t,out vec3 n){
 // liść: płat powierzchni drugiego stopnia, wygięty wzdłuż nerwu i lekko zwinięty
 float prof(float u){return 1.5*pow(u,.62)*pow(1.-u,.40);}
 bool hLisc(vec3 o,vec3 d,int i0,int i1,float tm,bool cien,out float t,out vec3 n){t=tm;bool z=false;
-  for(int g=i0/5;g<i1/5;g++){vec3 gc=o-uKu[g].xyz;float gb=dot(gc,d),gr=dot(gc,gc)-uKu[g].w;if(gb*gb<gr||(gr>0.&&(gb>0.||-gb-sqrt(gb*gb-gr)>t)))continue;   // liście w grupach po pięć: najpierw kula wokół grupy
-  for(int i=g*5;i<g*5+5;i++){vec4 C=uLi[i*3];vec4 A=uLi[i*3+1];vec3 w=o-C.xyz,m=w-A.xyz*C.w*.5;float B=dot(m,d),c=dot(m,m)-C.w*C.w*.46;if(B*B<c||(c>0.&&B>0.))continue;
+  for(int g=i0/5+ZERO;g<i1/5;g++){vec3 gc=o-uKu[g].xyz;float gb=dot(gc,d),gr=dot(gc,gc)-uKu[g].w;if(gb*gb<gr||(gr>0.&&(gb>0.||-gb-sqrt(gb*gb-gr)>t)))continue;   // liście w grupach po pięć: najpierw kula wokół grupy
+  for(int i=g*5+ZERO;i<g*5+5;i++){vec4 C=uLi[i*3];vec4 A=uLi[i*3+1];vec3 w=o-C.xyz,m=w-A.xyz*C.w*.5;float B=dot(m,d),c=dot(m,m)-C.w*C.w*.46;if(B*B<c||(c>0.&&B>0.))continue;
     vec4 N=uLi[i*3+2];vec3 Y=cross(N.xyz,A.xyz);vec3 p=vec3(dot(w,A.xyz),dot(w,Y),dot(w,N.xyz)),r=vec3(dot(d,A.xyz),dot(d,Y),dot(d,N.xyz));
     float K=N.w/C.w,Q=.22/A.w,a=K*r.x*r.x-Q*r.y*r.y,b=.5*r.z+K*p.x*r.x-Q*p.y*r.y,e=p.z+K*p.x*p.x-Q*p.y*p.y,D=b*b-a*e;if(D<0.)continue;
     float q=-(b+(b<0.?-1.:1.)*sqrt(D)),t1=q/(abs(a)<1e-9?1e-9:a),t2=e/(abs(q)<1e-9?1e-9:q);if(t1>t2){float x=t1;t1=t2;t2=x;}
-    for(int k=0;k<2;k++){float s=k==0?t1:t2;if(s<=.5||s>=t)continue;vec2 v=p.xy+r.xy*s;float u=v.x/C.w;if(u<=-.17||u>=1.||abs(v.y)>(u<.012?1.2+.0075*C.w:A.w*prof(u)*(1.+.05*sin(u*23.+float(i)))))continue;
+    for(int k=ZERO;k<2;k++){float s=k==0?t1:t2;if(s<=.5||s>=t)continue;vec2 v=p.xy+r.xy*s;float u=v.x/C.w;if(u<=-.17||u>=1.||abs(v.y)>(u<.012?1.2+.0075*C.w:A.w*prof(u)*(1.+.05*sin(u*23.+float(i)))))continue;
       t=s;z=true;n=normalize(2.*K*v.x*A.xyz-2.*Q*v.y*Y+N.xyz);if(dot(n,d)>0.)n=-n;if(cien)return true;break;}}}
   return z;}
 float fal(float x,float z){return 150.+(30.+6.*sin(z/700.+x/90.))*sin(x/30.+.9*sin(x/103.))+9.*sin(x/12.5+1.);}
 bool hZas(vec3 o,vec3 d,vec3 iv,float tm,out float t,out vec3 n){float a,b;vec3 m;if(!slab(o,iv,vec3(1480.,100.,12.),vec3(2650.,200.,2620.),a,b,m)||a>tm)return false;
-  a=max(a,0.);float s=min((b-a)/26.,14.),f0=0.,f=0.;t=a+.5;for(int i=0;i<48;i++){vec3 p=o+d*t;if(t>b)return false;f=p.y-fal(p.x,p.z);if(i==0)f0=f;if(f*f0<0.){t-=s*abs(f)/(abs(f)+abs(f0));p=o+d*t;n=normalize(vec3(-(fal(p.x+.5,p.z)-fal(p.x-.5,p.z)),1.,0.));if(dot(n,d)>0.)n=-n;return t<tm&&t>.6;}f0=f;t+=s;}return false;}
+  a=max(a,0.);float s=min((b-a)/26.,14.),f0=0.,f=0.;t=a+.5;for(int i=ZERO;i<48;i++){vec3 p=o+d*t;if(t>b)return false;f=p.y-fal(p.x,p.z);if(i==0)f0=f;if(f*f0<0.){t-=s*abs(f)/(abs(f)+abs(f0));p=o+d*t;n=normalize(vec3(-(fal(p.x+.5,p.z)-fal(p.x-.5,p.z)),1.,0.));if(dot(n,d)>0.)n=-n;return t<tm&&t>.6;}f0=f;t+=s;}return false;}
 bool hPud(vec3 o,vec3 d,vec3 c,vec3 w,float k,float tm,out float t,out vec3 n){ // pudełko obrócone o kąt k
   float e=cos(k),s=sin(k);o-=c;o.xy=vec2(e*o.x+s*o.y,-s*o.x+e*o.y);d.xy=vec2(e*d.x+s*d.y,-s*d.x+e*d.y);bool z=hBox(o,1./d,-w,w,tm,t,n);n.xy=vec2(e*n.x-s*n.y,s*n.x+e*n.y);return z;}
 bool hWal(vec3 o,vec3 d,vec3 pa,vec3 pb,float r,float tm,out float t,out vec3 n){ // walec o dowolnej osi (przesunięcie początku promienia dla precyzji float32)
@@ -343,8 +348,8 @@ bool gramofon(vec3 o,vec3 d,vec3 iv,bool cien,inout Hit h){float t,a,b;vec3 n;bo
   #define G(I) {h.t=t;h.id=I;h.n=n;z=true;if(cien)return true;}
   if(hBox(o,iv,vec3(-975.,60.,575.),vec3(-525.,410.,620.),h.t,t,n))G(GRAM)
   if(hBox(o,iv,vec3(-973.5,61.5,620.),vec3(-526.5,408.5,625.),h.t,t,n))G(CZARNY)
-  for(int k=0;k<4;k++){vec2 c=vec2((k&1)==0?-938.:-562.,k<2?97.:373.);if(hCyl(o,d,c,25.,565.,575.,h.t,t,n))G(CHROM)if(hCyl(o,d,c,21.,560.,565.,h.t,t,n))G(CZARNY)}
-  for(int j=0;j<9;j++){
+  for(int k=ZERO;k<4;k++){vec2 c=vec2((k&1)==0?-938.:-562.,k<2?97.:373.);for(int j=ZERO;j<2;j++)if(hCyl(o,d,c,j==0?25.:21.,j==0?565.:560.,j==0?575.:565.,h.t,t,n))G(j==0?CHROM:CZARNY)}
+  for(int j=ZERO;j<9;j++){
     vec2 c=j<4?GP:j==4?vec2(-952.,386.):j==5?vec2(-928.,386.):j==6?vec2(-899.,381.):vec2(-947.,92.);
     float r=j==0?90.:j==1?154.:j==2?150.5:j==3?3.6:j<6?8.5:j==6?10.:j==7?19.:9.;
     float za=j==0?625.:j==1?630.:j==2?645.:j==3?648.:j==8?631.:625.;
@@ -353,28 +358,26 @@ bool gramofon(vec3 o,vec3 d,vec3 iv,bool cien,inout Hit h){float t,a,b;vec3 n;bo
     if(hCyl(o,d,c,r,za,zb,h.t,t,n))G(id)}
   if(hKula(o,d,vec3(GP,659.),3.6,h.t,t,n))G(CHROM)
   // ramię z łożyskiem, przeciwwagą i główką (zwinięte pętle = mniejszy AST dla FXC/D3D11)
-  if(slab(o,iv,vec3(-690.,50.,625.),vec3(-526.,400.,700.),a,b,n)&&a<h.t){
-    for(int j=0;j<5;j++){
+  if(wPud(o,iv,vec3(-690.,50.,625.),vec3(-526.,400.,700.),h.t)){
+    for(int j=ZERO;j<5;j++){
       vec2 c=j<3?PV.xy:j==3?vec2(-541.,262.):vec2(-541.,150.);
       float r=j==0?33.:j==1?25.:j==2?12.5:j==3?5.:7.;
       float za=j==1?629.:j==2?634.:625.,zb=j==0?629.:j==1?634.:j==4?640.:664.;
       if(hCyl(o,d,c,r,za,zb,h.t,t,n))G(j==0?CZARNY:CHROM)}
-    for(int j=0;j<4;j++){
+    for(int j=ZERO;j<4;j++){
       vec3 cp=j==0?PV:j==1?ram(238.,2.,-7.2):j==2?ram(240.,2.6,-14.8):vec3(-541.,262.,669.);
       vec3 wp=j==0?vec3(11.,15.,10.5):j==1?vec3(9.5,21.,1.5):j==2?vec3(8.,11.5,5.8):vec3(8.,4.,5.);
       float kp=j==0?atan(RP.y,RP.x):j==3?0.:atan(RP.y,RP.x)+.26;
       if(hPud(o,d,cp,wp,kp,h.t,t,n))G(j==2?WKL:CZARNY)}
-    for(int j=0;j<5;j++){
+    for(int j=ZERO;j<5;j++){
       vec3 pa=j==0?ram(0.,-19.,0.):j==1?ram(207.,-4.65,-5.59):j==2?ram(-20.,0.,0.):j==3?ram(-28.5,0.,0.):ram(0.,0.,0.);
       vec3 pb=j==0?ram(0.,19.,0.):j==1?ram(219.,-4.0,-5.91):j==2?ram(-27.,0.,0.):j==3?ram(-36.,0.,0.):ram(-32.,0.,0.);
       float r=j==0?6.5:j==1?6.6:j==2?14.5:j==3?(PV.x<0.?17.5:0.):5.;
       if(hWal(o,d,pa,pb,r,h.t,t,n))G(j==2?TALERZ:CHROM)}
-    for(int k=0;k<10;k++){float u=k==0?0.:60.+17.*float(k-1),w=k==0?60.:u+17.;   // rurka wygięta w łagodne S (10 odcinków)
-      if(hKap(o,d,ram(u,-15.*smoothstep(62.,150.,u)+11.*smoothstep(158.,216.,u),-.027*u),ram(min(w,212.),-15.*smoothstep(62.,150.,w)+11.*smoothstep(158.,216.,w),-.027*w),4.2,h.t,t,n))G(CHROM)}
-    for(int j=0;j<2;j++){
-      vec3 pa=j==0?ram(247.,-6.,-7.):vec3(-541.,150.,640.);
-      vec3 pb=j==0?ram(252.,-24.,-1.):vec3(-534.,188.,654.);
-      if(hKap(o,d,pa,pb,j==0?1.5:2.,h.t,t,n))G(CHROM)}
+    for(int k=ZERO;k<12;k++){float u=k==0?0.:60.+17.*float(k-1),w=k==0?60.:u+17.;   // rurka wygięta w łagodne S (10 odcinków), uchwyt główki, dźwignia
+      vec3 pa=k<10?ram(u,-15.*smoothstep(62.,150.,u)+11.*smoothstep(158.,216.,u),-.027*u):k==10?ram(247.,-6.,-7.):vec3(-541.,150.,640.);
+      vec3 pb=k<10?ram(min(w,212.),-15.*smoothstep(62.,150.,w)+11.*smoothstep(158.,216.,w),-.027*w):k==10?ram(252.,-24.,-1.):vec3(-534.,188.,654.);
+      if(hKap(o,d,pa,pb,k<10?4.2:k==10?1.5:2.,h.t,t,n))G(CHROM)}
     if(hKula(o,d,vec3(-534.,188.,654.),4.2,h.t,t,n))G(CZARNY)}
   return z;}
 // donica toczona na kole: ścianka 9 mm, zaokrąglony brzeg, ziemia w środku
@@ -382,10 +385,10 @@ float trap(vec2 p,float a,float b,float h){vec2 k1=vec2(b,h),k2=vec2(b-a,2.*h),c
 float grud(vec2 p){return 16.*(textureLod(tPos,p/230.+.13,1.).b-.5)+9.*(textureLod(tPos,p/70.+.4,2.).b-.5);}
 float sdDon(vec3 p){float r=length(p.xy),u=p.z-122.;float a=trap(vec2(r,u),92.,144.,110.)-12.,b=trap(vec2(r,u-16.),86.,140.,113.)-5.,k=max(5.-abs(a+b),0.);return max(a,-b)+k*k/20.;}
 bool hDon(vec3 o,vec3 d,vec3 iv,float tm,out float t,out vec3 n,out bool zi){float a,b;vec3 m;zi=false;o-=vec3(1130.,400.,118.);if(!slab(o,iv,vec3(-158.,-158.,0.),vec3(158.,158.,246.),a,b,m)||a>tm)return false;t=max(a,0.)+.01;
-  for(int i=0;i<56;i++){vec3 p=o+d*t;float r=length(p.xy),s=sdDon(p),g=r<127.&&p.z>150.?(p.z-204.-grud(p.xy))*.6:1e3;float e=min(s,g);if(e<.06){zi=g<s;break;}t+=e;if(t>b||t>tm)return false;if(i==55)return false;}
+  for(int i=ZERO;i<56;i++){vec3 p=o+d*t;float r=length(p.xy),s=sdDon(p),g=r<127.&&p.z>150.?(p.z-204.-grud(p.xy))*.6:1e3;float e=min(s,g);if(e<.06){zi=g<s;break;}t+=e;if(t>b||t>tm)return false;if(i==55)return false;}
   if(t<.5)return false;vec3 p=o+d*t;const vec2 e=vec2(.25,0.);
-  if(zi)n=normalize(vec3(-(grud(p.xy+vec2(1.5,0.))-grud(p.xy-vec2(1.5,0.)))/3.,-(grud(p.xy+vec2(0.,1.5))-grud(p.xy-vec2(0.,1.5)))/3.,1.));
-  else n=normalize(vec3(sdDon(p+e.xyy)-sdDon(p-e.xyy),sdDon(p+e.yxy)-sdDon(p-e.yxy),sdDon(p+e.yyx)-sdDon(p-e.yyx)));return t<tm;}
+  vec3 g=vec3(0.);for(int i=ZERO;i<6;i++){vec3 k=i<2?vec3(1,0,0):i<4?vec3(0,1,0):vec3(0,0,1);float s=(i&1)==0?1.:-1.;if(zi){if(i<4)g+=k*(s*grud(p.xy+k.xy*(s*1.5)));}else g+=k*(s*sdDon(p+k*(s*e.x)));}
+  n=normalize(zi?vec3(-g.xy/3.,1.):g);return t<tm;}
 const vec3 SA=vec3(-1900.,40.,60.),SB=vec3(-330.,440.,468.),GO=vec3(-75.,0.,92.);
 vec2 wneka(float x){return x<-1380.?vec2(-1875.,-1392.):x<-871.?vec2(-1367.,-884.):vec2(-859.,-355.);}
 #define TR(I) {h.t=t;h.id=I;h.n=n;z=true;if(cien)return true;}
@@ -394,7 +397,7 @@ bool pokoj(vec3 ro,vec3 rd,bool cien,inout Hit h){
   if(!cien){vec3 p=(PA-o)*iv,q=(PB-o)*iv,mx=max(p,q);t=min(min(mx.x,mx.y),mx.z);
     if(t>0.&&t<h.t){n=-sign(d)*(t==mx.y?vec3(0,1,0):t==mx.x?vec3(1,0,0):vec3(0,0,1));h.t=t;h.id=POKOJ;h.n=n;z=true;}}
   if(hDyw(o,d,h.t,cien,t,n))TR(DYWAN)
-  if(slab(o,iv,vec3(-1900.,30.,0.),vec3(-330.,445.,1050.),a,b,n)&&a<h.t){
+  if(wPud(o,iv,vec3(-1900.,30.,0.),vec3(-330.,445.,1050.),h.t)){
     // szafka z otwartymi wnękami
     if(slab(o,iv,SA,SB,a,b,n)&&a<h.t){bool w=a<=0.;vec3 p=o+d*max(a,0.);vec2 X=wneka(p.x);
       if(!w&&!(n.y>.5&&p.x>X.x&&p.x<X.y&&p.z>82.&&p.z<440.)){t=a;TR(KOMODA)}
@@ -403,30 +406,26 @@ bool pokoj(vec3 ro,vec3 rd,bool cien,inout Hit h){
           if(hBox(o,iv,vec3(-822.,90.,94.),vec3(-392.,408.,234.),h.t,t,n))TR(WZM)
           if(hBox(o,iv,vec3(X.x,60.,262.),vec3(X.y,432.,278.),h.t,t,n))TR(KOMODA)
           if(hBox(o,iv,vec3(-822.,130.,286.),vec3(-392.,400.,342.),h.t,t,n))TR(WZM)
-          for(int k=0;k<2;k++)if(hCyl(o.xzy,d.xzy,vec2(k==0?-759.:-455.,172.),22.,408.,430.,h.t,t,n)){n=n.xzy;TR(GALKA)}
+          for(int k=ZERO;k<2;k++)if(hCyl(o.xzy,d.xzy,vec2(k==0?-759.:-455.,172.),22.,408.,430.,h.t,t,n)){n=n.xzy;TR(GALKA)}
         }else if(hBox(o,iv,vec3(X.x+2.,95.,82.),vec3(X.y-3.,416.,398.),h.t,t,n))TR(PLYTY)
         vec3 e=(mix(vec3(X.x,60.,82.),vec3(X.y,440.,440.),step(0.,d))-o)*iv;t=min(e.x,min(e.y,e.z));
         if(t<h.t&&t>0.&&!(t==e.y&&d.y>0.)){n=-sign(d)*(t==e.x?vec3(1,0,0):t==e.y?vec3(0,1,0):vec3(0,0,1));TR(KOMODA)}}}
-    for(int k=0;k<4;k++)if(hCyl(o,d,vec2((k&1)==0?-1830.:-400.,k<2?90.:390.),15.,0.,60.,h.t,t,n))TR(COKOL)
-    if(slab(o,iv,vec3(-910.,50.,468.),vec3(-440.,420.,612.),a,b,n)&&a<h.t){if(!cien){if(gramofon(o+GO,d,iv,false,h))z=true;}else if(hBox(o,iv,vec3(-900.,60.,483.),vec3(-450.,410.,533.),h.t,t,n))TR(GRAM)}
+    for(int k=ZERO;k<4;k++)if(hCyl(o,d,vec2((k&1)==0?-1830.:-400.,k<2?90.:390.),15.,0.,60.,h.t,t,n))TR(COKOL)
+    if(wPud(o,iv,vec3(-910.,50.,468.),vec3(-440.,420.,612.),h.t)){if(!cien){if(gramofon(o+GO,d,iv,false,h))z=true;}else if(hBox(o,iv,vec3(-900.,60.,483.),vec3(-450.,410.,533.),h.t,t,n))TR(GRAM)}
     if(hBox(o,iv,vec3(-1262.,44.,468.),vec3(-950.,50.,780.),h.t,t,n))TR(STOLIK)
-    if(slab(o,iv,vec3(-1270.,90.,468.),vec3(-950.,380.,560.),a,b,n)&&a<h.t){ // książki
-      if(hPud(o,d,vec3(-1105.,232.,483.),vec3(132.,96.,15.),.05,h.t,t,n))TR(KSIAZ)
-      if(hPud(o,d,vec3(-1112.,236.,509.),vec3(118.,86.,11.),-.12,h.t,t,n))TR(KSIAZ)
-      if(hPud(o,d,vec3(-1100.,230.,533.),vec3(104.,74.,13.),.16,h.t,t,n))TR(KSIAZ)}
-    if(slab(o,iv,vec3(-1700.,60.,468.),vec3(-1230.,440.,1050.),a,b,n)&&a<h.t){
+    if(wPud(o,iv,vec3(-1270.,90.,468.),vec3(-950.,380.,560.),h.t)){ // książki
+      for(int k=ZERO;k<3;k++)if(hPud(o,d,k==0?vec3(-1105.,232.,483.):k==1?vec3(-1112.,236.,509.):vec3(-1100.,230.,533.),k==0?vec3(132.,96.,15.):k==1?vec3(118.,86.,11.):vec3(104.,74.,13.),k==0?.05:k==1?-.12:.16,h.t,t,n))TR(KSIAZ)}
+    if(wPud(o,iv,vec3(-1700.,60.,468.),vec3(-1230.,440.,1050.),h.t)){
       vec3 sk=vec3(1.,1.,.72);float L=length(d*sk);if(hKula(o*sk,d*sk/L,vec3(-1450.,235.,(468.+112.)*.72),88.,h.t*L,t,n)){t/=L;n=normalize(n*sk);if(o.z+d.z*t>469.)TR(WAZON)}
       if(hCyl(o,d,vec2(-1450.,235.),30.,670.,722.,h.t,t,n))TR(WAZON)
-      for(int k=0;k<3;k++)if(hKap(o,d,vec3(-1450.,235.,700.),vec3(-1450.+float(k-1)*120.,235.+float(k&1)*70.,960.+float(k&1)*60.),2.6,h.t,t,n))TR(PIEN)
+      for(int k=ZERO;k<3;k++)if(hKap(o,d,vec3(-1450.,235.,700.),vec3(-1450.+float(k-1)*120.,235.+float(k&1)*70.,960.+float(k&1)*60.),2.6,h.t,t,n))TR(PIEN)
       if(!cien&&hLisc(o,d,30,50,h.t,false,t,n))TR(LISC)}}
-  if(slab(o,iv,vec3(760.,50.,0.),vec3(1500.,760.,1700.),a,b,n)&&a<h.t){const vec2 c=vec2(1130.,400.);   // figowiec w donicy
+  if(wPud(o,iv,vec3(760.,50.,0.),vec3(1500.,760.,1700.),h.t)){const vec2 c=vec2(1130.,400.);   // figowiec w donicy
     if(!cien){bool zi;if(hDon(o,d,iv,h.t,t,n,zi)){if(zi)TR(PIEN)else TR(DONICA)}}else if(hCyl(o,d,c,140.,118.,340.,h.t,t,n))TR(DONICA)
-    if(slab(o,iv,vec3(960.,230.,0.),vec3(1300.,570.,236.),a,b,n)&&a<h.t){    // dębowy stojak
-      for(int k=0;k<4;k++){vec2 e=vec2((k&1)==0?-1.:1.,k<2?-1.:1.)*113.;if(hKap(o,d,vec3(c+e,6.),vec3(c+e,224.),11.5,h.t,t,n))TR(STOJAK)}
-      if(hPud(o,d,vec3(c,106.),vec3(152.,10.,11.),.7853982,h.t,t,n))TR(STOJAK)
-      if(hPud(o,d,vec3(c,106.),vec3(10.,152.,11.),.7853982,h.t,t,n))TR(STOJAK)}
-    if(hKap(o,d,vec3(c,290.),vec3(1118.,392.,820.),11.,h.t,t,n))TR(PIEN)
-    if(hKap(o,d,vec3(1118.,392.,820.),vec3(1142.,380.,1460.),8.,h.t,t,n))TR(PIEN)
+    if(wPud(o,iv,vec3(960.,230.,0.),vec3(1300.,570.,236.),h.t)){    // dębowy stojak
+      for(int k=ZERO;k<4;k++){vec2 e=vec2((k&1)==0?-1.:1.,k<2?-1.:1.)*113.;if(hKap(o,d,vec3(c+e,6.),vec3(c+e,224.),11.5,h.t,t,n))TR(STOJAK)}
+      for(int k=ZERO;k<2;k++)if(hPud(o,d,vec3(c,106.),k==0?vec3(152.,10.,11.):vec3(10.,152.,11.),.7853982,h.t,t,n))TR(STOJAK)}
+    for(int k=ZERO;k<2;k++)if(hKap(o,d,k==0?vec3(c,290.):vec3(1118.,392.,820.),k==0?vec3(1118.,392.,820.):vec3(1142.,380.,1460.),k==0?11.:8.,h.t,t,n))TR(PIEN)
     if(!cien&&hLisc(o,d,0,30,h.t,false,t,n))TR(LISC)}
   if(!cien){if(hDyf(o,d,iv,h.t,t,n))TR(DYF)}else if(hBox(o,iv,vec3(340.,0.,330.),vec3(940.,105.,1530.),h.t,t,n))TR(DYF)
   if(hBox(o,iv,vec3(-1750.,0.,900.),vec3(-450.,56.,1650.),h.t,t,n))TR(PANEL)
@@ -442,20 +441,20 @@ vec3 kP(vec3 d){return vec3(dot(d,uPrawo),-dot(d,uWglab),d.z);}
 vec3 zP(vec3 d){return d.x*uPrawo-d.y*uWglab+vec3(0,0,d.z);}
 bool pokoj(vec3 ro,vec3 rd,bool cien,inout Hit h){
   vec3 o=doP(ro),d=kP(rd);d+=vec3(equal(d,vec3(0.)))*1e-7;vec3 iv=1./d;float a,b,t;vec3 n;bool z=false;
-  if(slab(o,iv,vec3(-2100.,20.,0.),vec3(-430.,450.,960.),a,b,n)&&a<h.t){
+  if(wPud(o,iv,vec3(-2100.,20.,0.),vec3(-430.,450.,960.),h.t)){
     if(hBox(o,iv,vec3(-2100.,30.,120.),vec3(-430.,440.,560.),h.t,t,n)){h.t=t;h.id=KOMODA;h.n=n;z=true;if(cien)return true;}
     if(hBox(o,iv,vec3(-2040.,60.,0.),vec3(-490.,400.,120.),h.t,t,n)){h.t=t;h.id=COKOL;h.n=n;z=true;if(cien)return true;}
-    if(slab(o,iv,vec3(-980.,55.,560.),vec3(-520.,415.,690.),a,b,n)&&a<h.t){         // gramofon
+    if(wPud(o,iv,vec3(-980.,55.,560.),vec3(-520.,415.,690.),h.t)){         // gramofon
       if(hBox(o,iv,vec3(-975.,60.,574.),vec3(-525.,410.,626.),h.t,t,n)){h.t=t;h.id=GRAM;h.n=n;z=true;if(cien)return true;}
-      for(int k=0;k<4;k++)if(hCyl(o,d,vec2((k&1)==0?-940.:-560.,k<2?95.:375.),22.,560.,574.,h.t,t,n)){h.t=t;h.id=GRAM;h.n=n;z=true;if(cien)return true;}
-      for(int j=0;j<3;j++){vec2 cp=j<2?GP:vec2(-575.,125.);float r=j==0?152.:j==1?150.:24.,zb=j==0?644.:j==1?647.5:668.;if(hCyl(o,d,cp,r,j==1?644.:626.,zb,h.t,t,n)){h.t=t;h.id=GRAM;h.n=n;z=true;if(cien)return true;}}
+      for(int k=ZERO;k<4;k++)if(hCyl(o,d,vec2((k&1)==0?-940.:-560.,k<2?95.:375.),22.,560.,574.,h.t,t,n)){h.t=t;h.id=GRAM;h.n=n;z=true;if(cien)return true;}
+      for(int j=ZERO;j<3;j++){vec2 cp=j<2?GP:vec2(-575.,125.);float r=j==0?152.:j==1?150.:24.,zb=j==0?644.:j==1?647.5:668.;if(hCyl(o,d,cp,r,j==1?644.:626.,zb,h.t,t,n)){h.t=t;h.id=GRAM;h.n=n;z=true;if(cien)return true;}}
       if(!cien&&hKap(o,d,vec3(-560.,88.,672.),vec3(-668.,312.,658.),5.5,h.t,t,n)){h.t=t;h.id=GRAM;h.n=n;z=true;}
       if(!cien&&hKap(o,d,vec3(-560.,88.,672.),vec3(-552.,71.,672.),11.,h.t,t,n)){h.t=t;h.id=GRAM;h.n=n;z=true;}}
     if(hBox(o,iv,vec3(-1985.,32.,560.),vec3(-1670.,74.,875.),h.t,t,n)){h.t=t;h.id=PLYTY;h.n=n;z=true;if(cien)return true;}
     vec3 sk=vec3(1.,1.,.8);if(hKula(o*sk,d*sk/length(d*sk),vec3(-1240.,235.,556.),108.,h.t*length(d*sk),t,n)){t/=length(d*sk);h.t=t;h.id=WAZON;h.n=normalize(n*sk);z=true;if(cien)return true;}
     if(hCyl(o,d,vec2(-1240.,235.),34.,800.,900.,h.t,t,n)){h.t=t;h.id=WAZON;h.n=n;z=true;if(cien)return true;}}
-  if(slab(o,iv,vec3(-1570.,1970.,0.),vec3(-870.,2670.,560.),a,b,n)&&a<h.t){vec2 c=vec2(-1220.,2320.);
-    for(int j=0;j<3;j++){float r=j==0?345.:j==1?28.:190.,za=j==0?322.:j==1?14.:0.,zb=j==0?344.:j==1?322.:14.;if(hCyl(o,d,c,r,za,zb,h.t,t,n)){h.t=t;h.id=STOLIK;h.n=n;z=true;if(cien)return true;}}
+  if(wPud(o,iv,vec3(-1570.,1970.,0.),vec3(-870.,2670.,560.),h.t)){vec2 c=vec2(-1220.,2320.);
+    for(int j=ZERO;j<3;j++){float r=j==0?345.:j==1?28.:190.,za=j==0?322.:j==1?14.:0.,zb=j==0?344.:j==1?322.:14.;if(hCyl(o,d,c,r,za,zb,h.t,t,n)){h.t=t;h.id=STOLIK;h.n=n;z=true;if(cien)return true;}}
     if(hKula(o,d,vec3(-1130.,2270.,424.),80.,h.t,t,n)){h.t=t;h.id=MISA;h.n=n;z=true;if(cien)return true;}
     if(hKula(o,d,vec3(-1310.,2400.,396.),52.,h.t,t,n)){h.t=t;h.id=WAZON;h.n=n;z=true;if(cien)return true;}}
   if(!cien){vec3 p=(PA-o)*iv,q=(PB-o)*iv,mx=max(p,q);t=min(min(mx.x,mx.y),mx.z);
@@ -476,7 +475,7 @@ bool scena(vec3 ro,vec3 rd,float tm,bool cien,out Hit h){
   g1.y=uT+uDC+28.;
 #endif
   bool wyj=false;                          // promień wyszedł z głośnika, więc deska i skrzynka go nie zasłaniają
-  if(slab(o,iv,g0,g1,a,b,n)&&a<h.t){
+  if(wPud(o,iv,g0,g1,h.t)){
     // start z wnętrza głośnika lub tunelu (jedno miejsce wywołania wWoof, wAmt i wPort zmniejsza AST dla FXC/D3D11)
     bool inW=!cien&&uCav&&o.y>0.&&o.y<33.&&wNs(o.xz);
     bool inA=!cien&&!inW&&uCav&&o.y>0.&&o.y<8.&&wA(o.xz);
@@ -511,18 +510,18 @@ bool scena(vec3 ro,vec3 rd,float tm,bool cien,out Hit h){
 #else
     if(!cien)hTylTerm(o,d,iv,h);
 #endif
-    if(uNo==0&&slab(o,iv,vec3(-uWB+15.,10.,ZF),vec3(uWB-15.,uT+uDC-10.,0.),a,b,n)&&a<h.t)for(int k=0;k<4;k++){
+    if(uNo==0&&wPud(o,iv,vec3(-uWB+15.,10.,ZF),vec3(uWB-15.,uT+uDC-10.,0.),h.t))for(int k=ZERO;k<4;k++){
       vec2 c=vec2((k&1)==0?25.-uWB:uWB-25.,k<2?25.:uT+uDC-25.);
       if(hCyl(o,d,c,10.,ZF,0.,h.t,t,n)){h.t=t;h.id=STOP;h.n=n;if(cien)return true;}}
     h.p=o+d*h.t;}
-  if(uNo>0&&!cien&&slab(o,iv,vec3(-uWB,-12.,ZF),vec3(uWB,uT+uDC,0.),a,b,n)&&a<h.t&&nozki(o,d,h))h.p=o+d*h.t;
+  if(uNo>0&&!cien&&wPud(o,iv,vec3(-uWB,-12.,ZF),vec3(uWB,uT+uDC,0.),h.t)&&nozki(o,d,h))h.p=o+d*h.t;
 #if defined(ODSLUCH) || defined(SALON)
   {Hit k=h;if(pokoj(ro,rd,cien,k))h=k;return h.id>0;}
 #else
   if(rd.z<0.){t=(ZF-ro.z)/rd.z;vec3 p=ro+rd*t-uStyk;if(t>0.&&t<h.t&&abs(dot(p,uPrawo))<6000.&&-dot(p,uWglab)<9000.){h.t=t;h.id=PODL;h.n=vec3(0,0,1);h.p=ro+rd*t;if(cien)return true;}}
   float g=dot(rd,uWglab);
   if(g>1e-4){float e=dot(uStyk-ro,uWglab);t=e/g;float z=ro.z+rd.z*t-ZF;
-    float s=0.;if(!cien&&uTlo==1&&z<900.)for(int i=0;i<9;i++){float zz=ro.z+rd.z*t-ZF;s=mix(s,falda(max(zz,0.)),.65);t=(e-s)/g;}
+    float s=0.;if(!cien&&uTlo==1&&z<900.)for(int i=ZERO;i<9;i++){float zz=ro.z+rd.z*t-ZF;s=mix(s,falda(max(zz,0.)),.65);t=(e-s)/g;}
     vec3 p=ro+rd*t;z=p.z-ZF;
     if(t>0.&&t<h.t&&z>0.&&z<3200.&&abs(dot(p-uStyk,uPrawo))<4500.){float q=falda(z),dq=q*-2.*(z-55.)/5625.;
       h.t=t;h.id=SCIANA;h.n=normalize(-uWglab-vec3(0,0,dq));h.p=p;}}
@@ -540,7 +539,7 @@ bool scenaCien(vec3 ro,vec3 rd,float tm){
 #ifndef ZWROTNICA
   g1.y=uT+uDC+28.;
 #endif
-  if(slab(o,iv,g0,g1,a,b,n)&&a<tm){
+  if(wPud(o,iv,g0,g1,tm)){
     bool wyj=false;
     if(uCav&&o.y>0.&&o.y<33.&&(wNs(o.xz)||(o.y<8.&&wA(o.xz)))){
       if(d.y<-1e-4){float tr=-o.y/d.y;if(tr>0.&&tr<tm){vec2 q=(o+d*tr).xz;if(wNs(o.xz)?!wNs(q):!wA(q))return true;}}
@@ -556,14 +555,14 @@ bool scenaCien(vec3 ro,vec3 rd,float tm){
 #ifndef ZWROTNICA
     {float yB=uT+uDC,zC=uZ0+38.,hwP=min(55.,uWk-12.);
       if(hBox(o,iv,vec3(-hwP,yB-.2,zC-18.),vec3(hwP,yB+2.2,zC+18.),tm,t,n))return true;
-      for(int k=0;k<2;k++)if(hCylY(o,d,vec2(k==0?-22.:22.,zC),7.5,yB+2.2,yB+26.2,tm,t,n))return true;}
+      for(int k=ZERO;k<2;k++)if(hCylY(o,d,vec2(k==0?-22.:22.,zC),7.5,yB+2.2,yB+26.2,tm,t,n))return true;}
 #endif
-    if(uNo==0&&slab(o,iv,vec3(-uWB+15.,10.,ZF),vec3(uWB-15.,uT+uDC-10.,0.),a,b,n)&&a<tm)for(int k=0;k<4;k++){
+    if(uNo==0&&wPud(o,iv,vec3(-uWB+15.,10.,ZF),vec3(uWB-15.,uT+uDC-10.,0.),tm))for(int k=ZERO;k<4;k++){
       vec2 c=vec2((k&1)==0?25.-uWB:uWB-25.,k<2?25.:uT+uDC-25.);
       if(hCyl(o,d,c,10.,ZF,0.,tm,t,n))return true;}}
-  if(uNo>0&&slab(o,iv,vec3(-uWB,-12.,ZF),vec3(uWB,uT+uDC,0.),a,b,n)&&a<tm){
+  if(uNo>0&&wPud(o,iv,vec3(-uWB,-12.,ZF),vec3(uWB,uT+uDC,0.),tm)){
     float D=uT+uDC,rn=(uNo==1?26.5:uNo==2?12.:8.)*nR();
-    for(int i=0;i<4;i++){vec2 c=nC(vec2((i&1)==0?-1.:1.,i<2?0.:D));if(hCyl(o,d,c,rn,ZF,0.,tm,t,n))return true;}}
+    for(int i=ZERO;i<4;i++){vec2 c=nC(vec2((i&1)==0?-1.:1.,i<2?0.:D));if(hCyl(o,d,c,rn,ZF,0.,tm,t,n))return true;}}
 #ifdef SALON
   {Hit k=Hit(tm,0,vec3(0.),vec3(0.,0.,1.));return pokoj(ro,rd,true,k);}
 #else
@@ -596,10 +595,12 @@ vec3 polysk(float g){return vec3(.04+.035*smoothstep(.6,1.,g));} // gruby lakier
 vec3 sloje(vec3 c,vec3 j,vec3 s,vec3 k,float kon,float por,float smu){
   float t=clamp(.6-kon*(.36*c.r+.34*min(c.g*1.6,1.4)*por)+(c.b-.5)*.9*smu,0.,1.);return lin(t<.5?mix(k,s,t*2.):mix(s,j,t*2.-1.));}
 void fornir(int k,vec2 m,vec3 tu,vec3 tv,float lod,float gl,bool det,inout Mat M){
-  vec3 c=tx(k,m,lod);M.alb=pow(gF?sloje(c,uJ2,uS2,uC2,uK2.x,uK2.y,uK2.z):sloje(c,uJ,uS,uC,uKon,uPor,uSmu),vec3(1.+.22*(gl-.3)));
-  float h=hWood(c);M.r=clamp(szorst(gl)+.25*(1.-h)*(1.-gl),.03,1.);M.f0=polysk(gl);
-  if(det){float e=.25*exp2(max(lod,0.));float rel=.10*(1.-gl)*1.4/e;
-    M.n=normalize(M.n-rel*((hWood(tx(k,m+vec2(e,0.),lod))-h)*tu+(hWood(tx(k,m+vec2(0.,e),lod))-h)*tv));}}
+  float e=.25*exp2(max(lod,0.));vec3 c=vec3(0.),hh=vec3(0.);
+  for(int i=ZERO;i<(det?3:1);i++){vec3 q=tx(k,m+(i==0?vec2(0.):i==1?vec2(e,0.):vec2(0.,e)),lod);float w=hWood(q);if(i==0){c=q;hh.x=w;}else if(i==1)hh.y=w;else hh.z=w;}   // punkt i dwa sąsiednie: barwa, a z różnic relief
+  M.alb=pow(sloje(c,gF?uJ2:uJ,gF?uS2:uS,gF?uC2:uC,gF?uK2.x:uKon,gF?uK2.y:uPor,gF?uK2.z:uSmu),vec3(1.+.22*(gl-.3)));
+  float h=hh.x;M.r=clamp(szorst(gl)+.25*(1.-h)*(1.-gl),.03,1.);M.f0=polysk(gl);
+  if(det){float rel=.10*(1.-gl)*1.4/e;
+    M.n=normalize(M.n-rel*((hh.y-h)*tu+(hh.z-h)*tv));}}
 vec3 faza(vec3 p,vec3 a,vec3 b,float r,vec3 n){ // złamana krawędź: normalna skręca w pasie r od krawędzi
   vec3 c=(a+b)*.5,q=abs(p-c)-((b-a)*.5-r);return normalize(max(q,0.)*sign(p-c)+n*1e-3);}
 float krzyz(vec2 q,float k){float c=cos(k),s=sin(k);q=abs(vec2(c*q.x+s*q.y,c*q.y-s*q.x));return min(q.x,q.y)<.42&&max(q.x,q.y)<1.8?1.:0.;}
@@ -672,13 +673,13 @@ void matPokoj(Hit h,float foot,bool det,inout Mat M){
     else{                                                             // płyta: etykieta, ścieżki z przerwami, rozbieg i wybieg
       if(r<50.2&&n.z>.5){M.alb=r<49.6?wyc(vec4(840.,1300.,400.,400.),vec2(.906*q.x+.423*q.y,.423*q.x-.906*q.y)*.01+.5,100.,foot,det):vec3(.01);M.r=.42;if(abs(r-36.)<.5)M.n=normalize(M.n+zP(vec3(q/r,0.))*.12*sign(r-36.));}
       else{M.alb=vec3(.0065);M.f0=vec3(.052);M.r=.13;
-        if(n.z>.5&&det){vec3 R=zP(vec3(q/r,0.));float g=1.;for(int i=0;i<5;i++)g=min(g,smoothstep(.5,1.3,abs(r-vec4(129.,112.,95.5,78.)[min(i,3)])));g*=smoothstep(146.8,145.,r)*smoothstep(61.,63.,r);
+        if(n.z>.5&&det){vec3 R=zP(vec3(q/r,0.));float g=1.;for(int i=ZERO;i<5;i++)g=min(g,smoothstep(.5,1.3,abs(r-vec4(129.,112.,95.5,78.)[min(i,3)])));g*=smoothstep(146.8,145.,r)*smoothstep(61.,63.,r);
           float gl=.55+.45*h1(vec2(floor(r*1.3),3.))*h1(vec2(floor(r*.31),8.))+.25*h1(vec2(floor(r*4.),5.));            // głośniejsze fragmenty mają głębsze rowki
           if(rnd()<.5*g){M.n=normalize(M.n+R*(rnd()-.5)*1.9*gl);M.r=.20;}else M.r=g>.5?.07:.04;
           if(r>147.6)M.n=normalize(M.n+R*(r-147.6)*.22);if(r<60.&&abs(fract((r-51.)/4.+atan(q.y,q.x)/6.2832)-.5)<.06)M.n=normalize(M.n+R*.35);}}}}
   else if(h.id==DYF){vec3 q=p-n*.5;vec2 c=floor((q.xz-vec2(340.,330.))/50.),f=fract((q.xz-vec2(340.,330.))/50.)*50.;float r=h1(c+31.),r2=h1(c+57.);
     vec2 m=a1(n.y)>.5?(r2<.5?f:f.yx):a1(n.x)>.5?vec2(f.y,p.y):vec2(f.x,p.y);m+=vec2(r*900.,r2*2400.);
-    M.alb=r<.62?drewno(m,l,DJ,DS,DC,1.2):r<.84?drewno(m,l,vec3(.72,.56,.40),vec3(.60,.44,.29),vec3(.33,.22,.13),1.2):drewno(m,l,vec3(.52,.36,.25),vec3(.40,.26,.17),vec3(.19,.115,.07),1.1);M.alb*=mix(.86,1.08,r2);M.r=.52;
+    M.alb=drewno(m,l,r<.62?DJ:r<.84?vec3(.72,.56,.40):vec3(.52,.36,.25),r<.62?DS:r<.84?vec3(.60,.44,.29):vec3(.40,.26,.17),r<.62?DC:r<.84?vec3(.33,.22,.13):vec3(.19,.115,.07),r<.84?1.2:1.1);M.alb*=mix(.86,1.08,r2);M.r=.52;
     if(a1(n.y)>.5){vec2 e=25.-abs(f-25.);float k=min(e.x,e.y);M.alb*=mix(.45,1.,smoothstep(.0,.5+foot*.5,k));if(det&&k<1.6)M.n=normalize(M.n+.55*(1.-k/1.6)*zP(e.x<e.y?vec3(sign(f.x-25.),0.,0.):vec3(0.,0.,sign(f.y-25.))));}}
   else if(h.id==PANEL){vec2 q=abs(p.xz-vec2(-1100.,1275.))-vec2(650.,375.);float e=max(q.x,q.y);
     if(a1(n.y)<.5||e>-13.){M.alb=drewno(q.x>q.y?p.xz:p.zx,l,DJ,DS,DC,1.1);M.r=.45;}
@@ -687,11 +688,11 @@ void matPokoj(Hit h,float foot,bool det,inout Mat M){
   else if(h.id==ZASL){vec2 s=vec2(220.,490.);float lt=det?max(log2(foot/.2)-.8,0.):5.;float c=textureLod(tLen,vec2(p.x*1.5,p.z)/s,lt).r;M.alb=vec3(.80,.735,.63)*(c*.7+.65);M.r=.95;M.f0=vec3(.012);}
   else if(h.id==DONICA){vec3 q=p-vec3(1130.,400.,118.);float r=length(q.xy),an=atan(q.y,q.x),c=plama(vec2(an*.31,q.z/420.),1.),c2=plama(vec2(an*.8+.3,q.z/170.),0.);
     float kr=q.z-(74.+34.*plama(vec2(an*.19,.4),3.)+10.*sin(an*5.+1.)*sin(an*2.3)+7.*plama(vec2(an*.9,.2),1.));                 // szkliwo spływa nierówno na surową glinę
-    if(kr>0.||r<136.&&q.z>180.){float kro=0.;for(int w=0;w<2;w++){float S=w==0?15.:6.5;vec2 e=vec2(an*150.,q.z+(r<128.?90.:0.))/S,k=floor(e);float h=h1(k+float(w)*50.);vec2 f=(fract(e)-vec2(.14+.72*h1(k+7.),.14+.72*h1(k+19.)))*S;kro=max(kro,h>(w==0?.62:.42)?1.-smoothstep(0.,.35+foot*.6,length(f)-mix(.15,w==0?1.5:.7,pow(h1(k+31.),2.))):0.);}                    // żelaziste cętki
+    if(kr>0.||r<136.&&q.z>180.){float kro=0.;for(int w=ZERO;w<2;w++){float S=w==0?15.:6.5;vec2 e=vec2(an*150.,q.z+(r<128.?90.:0.))/S,k=floor(e);float h=h1(k+float(w)*50.);vec2 f=(fract(e)-vec2(.14+.72*h1(k+7.),.14+.72*h1(k+19.)))*S;kro=max(kro,h>(w==0?.62:.42)?1.-smoothstep(0.,.35+foot*.6,length(f)-mix(.15,w==0?1.5:.7,pow(h1(k+31.),2.))):0.);}                    // żelaziste cętki
       float brz=smoothstep(226.,244.,q.z);M.alb=mix(vec3(.70,.655,.565)*(1.+.30*c+.12*c2),vec3(.30,.19,.11),clamp(.75*brz+.45*(1.-smoothstep(0.,13.,kr)),0.,.85));M.alb=mix(M.alb,vec3(.16,.10,.06),kro*.75);M.r=.20+.05*c2;M.f0=vec3(.05);if(kr>0.&&kr<3.&&det)M.n=normalize(M.n-vec3(0,0,.35));}
     else{M.alb=vec3(.40,.255,.165)*(1.+.45*c+.35*c2);M.r=.85;M.f0=vec3(.025);}
     if(det&&a1(n.z)<.8)M.n=normalize(M.n+vec3(0,0,(kr>0.?.045:.085)*sin(q.z*.78+2.2*c+sin(an*2.))+.03*sin(q.z*.21+an)));}        // ślady palców na kole
-  else if(h.id==STOJAK){M.alb=p.z>117.5||length(p.xy-vec2(1130.,400.))>153.||a1(p.z-106.)>11.2?drewno(vec2(atan(p.y,p.x)*300.+p.x,p.z),l,DJ,DS,DC,1.15):drewno(vec2(p.z*1.3,p.x+p.y),l,DJ,DS,DC,1.1);M.r=.40;}
+  else if(h.id==STOJAK){bool nog=p.z>117.5||length(p.xy-vec2(1130.,400.))>153.||a1(p.z-106.)>11.2;M.alb=drewno(nog?vec2(atan(p.y,p.x)*300.+p.x,p.z):vec2(p.z*1.3,p.x+p.y),l,DJ,DS,DC,nog?1.15:1.1);M.r=.40;}
   else if(h.id==PIEN&&p.z<352.&&p.x>900.&&length(p.xy-vec2(1130.,400.))>14.){float k=plama(p.xy/42.,0.),k2=plama(p.yx/95.+.3,1.);M.alb=mix(vec3(.050,.034,.024),vec3(.19,.115,.07),smoothstep(.10,.22,k))*(1.+1.4*k2);M.r=.92;M.f0=vec3(.02);}   // ziemia z korą
   else if(h.id==PIEN){M.alb=vec3(.27,.20,.14)*(1.+.8*plama(vec2(p.x+p.y,p.z*.4)/120.,1.));M.r=.8;}
   else if(h.id==LISC){bool f=p.x>0.;float b=1e9;vec2 u=vec2(.5);float k=0.;int i0=f?0:30,i1=f?30:50;        // który to liść i w jakim miejscu
@@ -776,28 +777,28 @@ Mat mat(Hit h,float foot,bool det){
   Mat M;M.met=false;M.f0=vec3(.04);M.n=h.n;M.alb=vec3(.5);M.r=.6;M.em=vec3(0.);
   vec3 p=h.p,a=abs(h.n);float lod=det?max(log2(foot/.25)-.8,0.):4.;
   const vec3 X=vec3(1,0,0),Y=vec3(0,1,0),Z=vec3(0,0,1);
-  gF=h.id==FRONT;
+  gF=h.id==FRONT;int fk=-1;vec2 fm=vec2(0.);vec3 fu=X,fv=Z;float fg=gF?uGlF:uGlS;   // fk: która deska forniru; samo fornir() jest wołane raz, za wyborem części
   if(h.id==FRONT){
     M.n=faza(p,vec3(-uWB,0.,0.),vec3(uWB,uT,uHB),uFr==0?.9:1.3,h.n);
     if(uFr==1){M.alb=uLakKol;M.r=szorst(uGlF);M.f0=polysk(uGlF);}
     else if(uFr==2){vec2 m=a.y>.5?vec2(p.x+uWB,p.z):a.x>.5?vec2(uWB+sign(p.x)*(uWB+(h.n.x>0.?p.y:-p.y)),p.z):vec2(p.x+uWB,p.z+p.y);
       M.alb=lin(textureLod(tKam,m/vec2(352.,1104.),det?max(log2(foot/.4)-.8,0.):5.).rgb);M.r=szorst(uGlF);M.f0=polysk(uGlF);}
-    else if(a.y>.5)fornir(0,vec2(p.x+uWB,p.z),X,Z,lod,uGlF,det,M);
-    else if(a.x>.5)fornir(1,vec2(p.y,p.z),Y,Z,lod,uGlF,det,M);
-    else fornir(4,vec2(p.x+uWB,p.y),X,Y,lod,uGlF,det,M);
+    else if(a.y>.5){fk=0;fm=vec2(p.x+uWB,p.z);}
+    else if(a.x>.5){fk=1;fm=vec2(p.y,p.z);fu=Y;}
+    else{fk=4;fm=vec2(p.x+uWB,p.y);fv=Y;}
   }else if(h.id==BAZA){float y=p.y-uT;
     M.n=faza(p,vec3(-uWB,uT,0.),vec3(uWB,uT+uDC,uB),.9,h.n);
     if(uSkL){M.alb=uSkK;M.r=szorst(uGlS);M.f0=polysk(uGlS);}
-    else if(a.z>.5)fornir(2,vec2(p.x+uWB,y),X,Y,lod,uGlS,det,M);
-    else if(a.x>.5)fornir(3,vec2(p.z,y),Z,Y,lod,uGlS,det,M);
-    else fornir(4,vec2(p.x+uWB,p.z),X,Z,lod,uGlS,det,M);
+    else if(a.z>.5){fk=2;fm=vec2(p.x+uWB,y);fv=Y;}
+    else if(a.x>.5){fk=3;fm=vec2(p.z,y);fu=Z;fv=Y;}
+    else{fk=4;fm=vec2(p.x+uWB,p.z);}
   }else if(h.id==SKRZ){float y=p.y-uT,r=.9;
     vec3 ns=normalize(vec3(sign(p.x),-dwy(p.y),0.));
     M.n=normalize(max(r-(wy(p.y)-abs(p.x)),0.)*ns+max(r-(uZ1-p.z),0.)*Z-max(r-(p.z-uZ0),0.)*Z+max(r-(uDC-y),0.)*Y+h.n*1e-3);
     if(uSkL){M.alb=uSkK;M.r=szorst(uGlS);M.f0=polysk(uGlS);}
-    else if(a.z>.5)fornir(6,vec2(p.x+uWc,y),X,Y,lod,uGlS,det,M);
-    else if(a.y>.7)fornir(7,vec2(p.x+uWk,p.z-uZ0),X,Z,lod,uGlS,det,M);
-    else fornir(5,vec2(y,p.z-uZ0),Y,Z,lod,uGlS,det,M);
+    else if(a.z>.5){fk=6;fm=vec2(p.x+uWc,y);fv=Y;}
+    else if(a.y>.7){fk=7;fm=vec2(p.x+uWk,p.z-uZ0);}
+    else{fk=5;fm=vec2(y,p.z-uZ0);fu=Y;}
   }else if(h.id==MASK){
     if(p.y>uGb.y+.05){M.alb=vec3(.011,.011,.012);M.r=.72;M.f0=vec3(.032);}
     else{vec3 g=p-uGa;
@@ -809,12 +810,14 @@ Mat mat(Hit h,float foot,bool det){
       if(det){float e=.2*exp2(l);float rel=.16/e;
         M.n=normalize(M.n-rel*((textureLod(tLen,(m+vec2(e,0.))/s,l).g-c.g)*tu+(textureLod(tLen,(m+vec2(0.,e))/s,l).g-c.g)*tv));}
     }else{
-      float h0=wzorMaski(m,uTf);
+      float e=clamp(foot*.35,.12,.45);vec3 w3=vec3(0.);   // punkt i dwa sąsiednie (relief tylko z bliska)
+      for(int i=ZERO;i<(gP&&det&&foot<1.6?3:1);i++){float w=wzorMaski(m+(i==0?vec2(0.):i==1?vec2(e,0.):vec2(0.,e)),uTf);if(i==0)w3.x=w;else if(i==1)w3.y=w;else w3.z=w;}
+      float h0=w3.x;
       float ton=uTf==1?mix(.76,1.08,h0):uTf==2?mix(.74,1.08,h0):uTf==3?mix(.36,1.12,h0):mix(.78,1.10,h0);
       if(uTf==4){float he=.5+.5*sin(m.x*3.7+sin(m.y*2.9))*cos(m.y*3.3-cos(m.x*2.4));ton*=mix(.90,1.08,he);}   // miękka melanżowa głębia
       M.alb=lin(clamp(uTk*ton,0.,1.));M.r=uTf==4?.96:uTf==3?.84:.92;M.f0=vec3(.015);
-      if(gP&&det&&foot<1.6){float e=clamp(foot*.35,.12,.45),sila=uTf==1?.68:uTf==3?.90:uTf==2?.55:.36;
-        float gx=(wzorMaski(m+vec2(e,0.),uTf)-h0)/e,gy=(wzorMaski(m+vec2(0.,e),uTf)-h0)/e;
+      if(gP&&det&&foot<1.6){float sila=uTf==1?.68:uTf==3?.90:uTf==2?.55:.36;
+        float gx=(w3.y-h0)/e,gy=(w3.z-h0)/e;
         M.n=normalize(M.n-sila*(gx*tu+gy*tv));}
     }}
   }else if(h.id==NISKI){vec2 q=vec2(p.x,p.z-uNz);float r=length(q);vec2 w=wkr(q);
@@ -980,6 +983,7 @@ Mat mat(Hit h,float foot,bool det){
     float s=clamp((x-uLewa.x)/(uLewa.y-uLewa.x),0.,1.);M.alb*=mix(1.-uLewa.z,1.,s*s*s*(s*(s*6.-15.)+10.));
     if(uTlo==1)M.alb*=smoothstep(3.,9.,z);}
   else matPokoj(h,foot,det,M);
+  if(fk>=0)fornir(fk,fm,fu,fv,lod,fg,det,M);
   if(zly(dot(M.n,M.n)))M.n=h.n;                       // kierunek powierzchni nigdy nie może być błędną liczbą
   if(lok(h.id))M.n=dW(M.n);
   if(zly(lum(M.alb)))M.alb=vec3(.5);if(zly(M.r))M.r=.6;
@@ -1068,10 +1072,11 @@ void fAkryl(vec3 ro,vec3 rd,float tm,inout vec3 S,inout float akrT){
       else akrT*=1.-fr2*.55;}}}
 #endif
 // Pokój odsłuchowy ze zwrotnicą to najcięższy program. Kompilator Direct3D wkleja scena() w każde miejsce wywołania, a tu były dwa (promień drogi i cień):
-// emulowana Opera na Windows ARM traciła na nim kontekst, choć sam pokój kompilowała. W tym jednym wariancie oba promienie idą więc przez wspólne wywołanie:
+// Opera na Windows ARM traciła na nim kontekst. W tym jednym wariancie oba promienie idą więc przez wspólne wywołanie:
 // obrót pętli z faza = false śledzi drogę i liczy światło, następny z faza = true sprawdza cień i losuje dalszy kierunek. Kolejność działań i liczb losowych
-// jest ta sama, więc obraz też. Rozmiar po rozwinięciu funkcji: 87,6 tys. instrukcji przed zmianą (sam pokój: 74,2 tys.).
-#if defined(ODSLUCH) && defined(ZWROTNICA)
+// jest ta sama, więc obraz też. Rozmiar po rozwinięciu funkcji: 87,6 tys. instrukcji przed zmianami, 44,6 tys. teraz.
+// LEKKI: Opera dostaje tak samo złożony także pokój bez zwrotnicy (obraz ten sam, liczenie ok. 10% wolniejsze, program o jedną trzecią mniejszy).
+#if defined(ODSLUCH) && (defined(ZWROTNICA) || defined(LEKKI))
 #define JEDNA
 #endif
 float rowno(uint h,int i,float a){return fract(float(h>>8)/16777216.+float(i)*a);}   // kolejne próbki piksela pokrywają przedział 0..1 równomiernie
@@ -1088,7 +1093,7 @@ void main(){
     vec3 tD=vec3(1.),tS=vec3(1.),I=vec3(0.),S=vec3(0.),A=vec3(0.);float pb=0.;bool first=true;
 #ifdef JEDNA
     bool faza=false,zT=false;int b=0;vec3 zPu=vec3(0.),zV=vec3(0.),zNg=vec3(0.),zN=vec3(0.),zD=vec3(0.),zI=vec3(0.),zS=vec3(0.);float zMx=0.,zPs=0.,akrT=1.;Mat zM;
-    for(int kr=0;kr<2*uMaxB;kr++){
+    for(int kr=ZERO;kr<2*uMaxB;kr++){
       gP=!faza&&b==0;gPix=pix;Hit h=Hit(0.,0,vec3(0.),vec3(0.,0.,1.));bool hit=false;
       if(!faza||zT)hit=scena(faza?zPu:ro,faza?zD:rd,faza?zMx:1e5,faza,h);
       gP=false;
@@ -1162,7 +1167,7 @@ void main(){vec2 f=gl_FragCoord.xy+uJit,c=(f*2.-uRes)/uRes.y*uTan-uDol;vec3 rd=n
   vec3 w=P-uCamP;float z=max(dot(w,uFP),1.);vec2 q=((vec2(dot(w,uRP),dot(w,uUP))/z+uDolP)/uTan*uRes.y+uRes)*.5;
   g0=vec4(A,r);g1=vec4(min(d,3e4),min(length(w),3e4),(f-q)/uRes);g2=vec4(oct(n),em,float(h.id));}
 `;
-export const trace = (wn, zw = 0) => wspolne(wn, zw) + sledz, plan = (wn, zw = 0) => wspolne(wn, zw) + rzut;   // wn: pokój odsłuchowy; zw: odsłonięta zwrotnica w podstawie
+export const trace = (wn, zw = 0, lekki = false) => wspolne(wn, zw) + (lekki ? '#define LEKKI\n' : '') + sledz, plan = (wn, zw = 0) => wspolne(wn, zw) + rzut;   // wn: pokój odsłuchowy; zw: odsłonięta zwrotnica w podstawie
 
 // Pamięć światła: dokłada nową próbkę do tego, co wiadomo z poprzednich klatek o tym samym punkcie sceny
 export const pamiec = head + `

@@ -70,6 +70,15 @@ section+section{margin-top:14px}
 #stanProc{min-width:3ch;text-align:right}
 @media(max-width:1023px){#stan{bottom:calc(var(--do) + 70px)}}
 @media(max-width:679px){#stan{top:calc(var(--go) + 14px);bottom:auto;left:8px}}
+/* pasek postępu przy wczytywaniu salonu, pokoju i zwrotnicy (app.js: pilnujWczytywania); na ten czas chowa się podpis „Wyostrzam…” */
+#wczyt{position:absolute;top:calc(var(--go) + 14px);left:calc(var(--le) + (100% - var(--le) - var(--pr))/2);translate:-50% -10px;width:min(400px,calc(100% - var(--le) - var(--pr) - 156px));z-index:8;pointer-events:none;padding:13px 18px 14px;border-radius:14px;background:#1b1917eb;color:#f2eeea;box-shadow:0 10px 34px #0004;font-size:13px;line-height:1.35;font-variant-numeric:tabular-nums;opacity:0;visibility:hidden;transition:opacity .25s,translate .25s,visibility .25s,left .35s}
+#wczyt.jest{opacity:1;visibility:visible;translate:-50% 0}
+#wczyt p{display:flex;justify-content:space-between;gap:14px;margin:0}#wczyt p span:last-child{flex:none}#wczyt strong{font-size:15px;font-weight:600}#wczyt p:first-child span{font-size:15px;font-weight:600}
+#wczyt i{display:block;height:6px;margin:9px 0 8px;border-radius:3px;background:#ffffff2e;overflow:hidden}#wczyt b{position:relative;display:block;height:100%;border-radius:3px;background:#dba26b;transform-origin:left;transform:scaleX(var(--p,0));transition:transform .25s linear;overflow:hidden}
+#wczyt.jest b::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,#ffffff70,transparent);transform:translateX(-100%);animation:pasekFala 1.35s ease-in-out infinite}
+#wczyt small{display:block;margin-top:5px;font-size:12px;color:#d3cac1}
+.wczytuje #stan{opacity:0;visibility:hidden}.wczytuje #toast{top:calc(var(--go) + 134px)}html[data-tryb=konstruktor] #wczyt{top:46px}
+@media(max-width:679px){#wczyt{left:8px;translate:0 -10px;width:calc(100% - 82px);padding:10px 13px 11px}#wczyt.jest{translate:0 0}#wczyt small{display:none}.wczytuje #toast{top:112px}}
 /* K09: opis obsługi pod „?”, tryb konstruktora jako mały przycisk w stopce, ostrzeżenia pod swoim suwakiem */
 .sdol{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px}.stopka>.sdol:first-child{margin-top:0}
 .szklo .pomoc{width:24px;height:24px;flex:none;border-radius:50%;border:1px solid var(--line);background:none;color:var(--mut);font-size:12px;font-weight:600;padding:0;line-height:1;opacity:.8}.pomoc:hover,.pomoc[aria-expanded=true]{background:var(--fill);opacity:1}
