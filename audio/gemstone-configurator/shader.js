@@ -9,7 +9,7 @@ vec3 nor(vec2 o){vec3 n=vec3(o,1.-abs(o.x)-abs(o.y));if(n.z<0.)n.xy=(1.-abs(n.yx
 
 export const vert = `precision highp float;in vec3 position;void main(){gl_Position=vec4(position.xy,0.,1.);}`;
 
-const wspolne = (wn, zw = 0) => head + (wn === 1 ? '\n#define ODSLUCH\n' : wn === 2 ? '\n#define SALON\n' : '') + (zw ? '\n#define ZWROTNICA\n' : '') + `
+const wspolne = (wn, zw = 0, krok = false) => head + (krok ? '\nuniform vec2 uPrz;\n#define FC (gl_FragCoord.xy+uPrz)\n#define KROK\n' : '\n#define FC gl_FragCoord.xy\n') + (wn === 1 ? '\n#define ODSLUCH\n' : wn === 2 ? '\n#define SALON\n' : '') + (zw ? '\n#define ZWROTNICA\n' : '') + `
 uniform vec2 uRes;uniform int uStart,uSpp,uMaxB;uniform float uJs;uniform vec2 uJl;uniform bool uBezEm;
 uniform vec3 uCam,uR,uU,uF;uniform float uTan,uLens,uFocus;uniform vec2 uDol;
 uniform vec2 uRot;                       // cos, sin obrotu kolumny
@@ -44,7 +44,7 @@ uint rs;
 uvec3 pcg3(uvec3 v){v=v*1664525u+1013904223u;v.x+=v.y*v.z;v.y+=v.z*v.x;v.z+=v.x*v.y;v^=v>>16u;v.x+=v.y*v.z;v.y+=v.z*v.x;v.z+=v.x*v.y;return v;}
 float rnd(){rs=rs*747796405u+2891336453u;uint w=((rs>>((rs>>28u)+4u))^rs)*277803737u;w=(w>>22u)^w;return float(w>>8)/16777216.;}
 const vec2 AL[6]=vec2[6](vec2(.7548777,.5698403),vec2(.4142136,.7320508),vec2(.2360680,.6457513),vec2(.3166248,.6055513),vec2(.1231056,.3588989),vec2(.7958315,.3851648));
-vec2 q2(int d,int i){if(d>5)return vec2(rnd(),rnd());uvec3 h=pcg3(uvec3(gl_FragCoord.xy,uint(d)*7919u+13u));return fract(vec2(h.xy>>8)/16777216.+float(i)*AL[d]);}
+vec2 q2(int d,int i){if(d>5)return vec2(rnd(),rnd());uvec3 h=pcg3(uvec3(FC,uint(d)*7919u+13u));return fract(vec2(h.xy>>8)/16777216.+float(i)*AL[d]);}
 float h1(vec2 p){uvec3 h=pcg3(uvec3(ivec3(p,7)+40000));return float(h.x>>8)/16777216.;}
 
 // ---------- bryły (układ kolumny)
@@ -467,8 +467,9 @@ bool pokoj(vec3 ro,vec3 rd,bool cien,inout Hit h){
 #else
 bool pokoj(vec3 ro,vec3 rd,bool cien,inout Hit h){return false;}
 #endif
-bool scena(vec3 ro,vec3 rd,float tm,bool cien,out Hit h){
-  h.t=tm;h.id=0;h.p=vec3(0.);h.n=vec3(0.,0.,1.);float t=tm;vec3 n=vec3(0.,0.,1.);
+// Sama kolumna. Wynik: 0 = szukaj dalej w otoczeniu, 1 = trafienie rozstrzygnięte, 2 = promień z wnętrza głośnika lub tunelu w nic nie trafił.
+int kolumna(vec3 ro,vec3 rd,float tm,bool cien,inout Hit h){
+  float t=tm;vec3 n=vec3(0.,0.,1.);
   vec3 o=toL(ro),d=dL(rd);d+=vec3(equal(d,vec3(0.)))*1e-7;vec3 iv=1./d;float a,b;
   vec3 g0=vec3(-uWB,0.,ZF),g1=vec3(uWB,uT+uDC,uHB);if(uGr)g0.y=uGa.y;
 #ifndef ZWROTNICA
@@ -482,29 +483,29 @@ bool scena(vec3 ro,vec3 rd,float tm,bool cien,out Hit h){
     bool inP=!cien&&!inW&&!inA&&o.z>uZ0&&o.z<uZ0+211.&&length(o.xy-vec2(0.,uYt))<50.5&&o.y>uT;
     bool doW=inW,doA=inA,doP=inP;float tW=0.,tA=0.,tP=0.;vec3 nW=vec3(0.,-1.,0.),nA=vec3(0.,-1.,0.),nP=vec3(0.,0.,-1.);
     if(cien&&uCav&&o.y>0.&&o.y<33.&&(wNs(o.xz)||(o.y<8.&&wA(o.xz)))){
-      if(d.y<-1e-4){float tr=-o.y/d.y;if(tr>0.&&tr<tm){vec2 q=(o+d*tr).xz;if(wNs(o.xz)?!wNs(q):!wA(q)){h.t=tr;h.id=FRONT;h.n=nW;return true;}}}
+      if(d.y<-1e-4){float tr=-o.y/d.y;if(tr>0.&&tr<tm){vec2 q=(o+d*tr).xz;if(wNs(o.xz)?!wNs(q):!wA(q)){h.t=tr;h.id=FRONT;h.n=nW;return 1;}}}
       wyj=true;}
     if(!wyj&&!inW&&!inA&&!inP&&hBox(o,iv,vec3(-uWB,0.,0.),vec3(uWB,uT,uHB),h.t,t,n)){
       vec3 p=o+d*t;
       if(!cien&&uCav&&n.y<-.5&&wNs(p.xz)){doW=true;tW=t;nW=n;}
       else if(!cien&&uCav&&n.y<-.5&&wA(p.xz)){doA=true;tA=t;nA=n;}
-      else{h.t=t;h.id=FRONT;h.n=n;if(cien)return true;}}
+      else{h.t=t;h.id=FRONT;h.n=n;if(cien)return 1;}}
     if(doW){
-      if(wWoof(o,d,tW,t,n)==1){if(inW){if(t<tm){h.t=t;h.id=NISKI;h.n=n;h.p=o+d*t;return true;}return false;}h.t=t;h.id=NISKI;h.n=n;}
+      if(wWoof(o,d,tW,t,n)==1){if(inW){if(t<tm){h.t=t;h.id=NISKI;h.n=n;h.p=o+d*t;return 1;}return 2;}h.t=t;h.id=NISKI;h.n=n;}
       else if(inW)wyj=true;
       else{h.t=tW;h.id=FRONT;h.n=nW;}}
     if(doA){
-      if(wAmt(o,d,inA,t,n)==1){if(inA){if(t<tm){h.t=t;h.id=AMT;h.n=n;h.p=o+d*t;return true;}return false;}h.t=t;h.id=AMT;h.n=n;}
+      if(wAmt(o,d,inA,t,n)==1){if(inA){if(t<tm){h.t=t;h.id=AMT;h.n=n;h.p=o+d*t;return 1;}return 2;}h.t=t;h.id=AMT;h.n=n;}
       else if(!inA){h.t=tA;h.id=FRONT;h.n=nA;}}
     if(!inP&&h.id!=NISKI&&!wyj){
       if(hCab(o,d,iv,h.t,t,n)){
         if(!cien&&n.z<-.5&&length((o+d*t).xy-vec2(0.,uYt))<52.){doP=true;tP=t;nP=n;}
-        else{h.t=t;h.id=SKRZ;h.n=n;if(cien)return true;}}
-      if(hBox(o,iv,vec3(-uWB,uT,0.),vec3(uWB,uT+uDC,uB),h.t,t,n)){h.t=t;h.id=BAZA;h.n=n;if(cien)return true;}}
+        else{h.t=t;h.id=SKRZ;h.n=n;if(cien)return 1;}}
+      if(hBox(o,iv,vec3(-uWB,uT,0.),vec3(uWB,uT+uDC,uB),h.t,t,n)){h.t=t;h.id=BAZA;h.n=n;if(cien)return 1;}}
     if(doP&&(inP||tP<h.t)){
-      if(wPort(o,d,tP,t,n)==1){if(inP){if(t<tm){h.t=t;h.id=TUNEL;h.n=n;h.p=o+d*t;return true;}return false;}if(t<h.t){h.t=t;h.id=TUNEL;h.n=n;}}
+      if(wPort(o,d,tP,t,n)==1){if(inP){if(t<tm){h.t=t;h.id=TUNEL;h.n=n;h.p=o+d*t;return 1;}return 2;}if(t<h.t){h.t=t;h.id=TUNEL;h.n=n;}}
       else if(!inP){h.t=tP;h.id=SKRZ;h.n=nP;}}
-    if(uGr){if(cien){if(hBox(o,iv,uGa,uGb,h.t,t,n)){h.t=t;h.id=MASK;h.n=n;return true;}}else if(hGr(o,d,iv,h.t,t,n)){h.t=t;h.id=MASK;h.n=n;}}
+    if(uGr){if(cien){if(hBox(o,iv,uGa,uGb,h.t,t,n)){h.t=t;h.id=MASK;h.n=n;return 1;}}else if(hGr(o,d,iv,h.t,t,n)){h.t=t;h.id=MASK;h.n=n;}}
 #ifdef ZWROTNICA
     if(!cien)hZwrotnica(o,d,iv,h);
 #else
@@ -512,13 +513,16 @@ bool scena(vec3 ro,vec3 rd,float tm,bool cien,out Hit h){
 #endif
     if(uNo==0&&wPud(o,iv,vec3(-uWB+15.,10.,ZF),vec3(uWB-15.,uT+uDC-10.,0.),h.t))for(int k=ZERO;k<4;k++){
       vec2 c=vec2((k&1)==0?25.-uWB:uWB-25.,k<2?25.:uT+uDC-25.);
-      if(hCyl(o,d,c,10.,ZF,0.,h.t,t,n)){h.t=t;h.id=STOP;h.n=n;if(cien)return true;}}
+      if(hCyl(o,d,c,10.,ZF,0.,h.t,t,n)){h.t=t;h.id=STOP;h.n=n;if(cien)return 1;}}
     h.p=o+d*h.t;}
   if(uNo>0&&!cien&&wPud(o,iv,vec3(-uWB,-12.,ZF),vec3(uWB,uT+uDC,0.),h.t)&&nozki(o,d,h))h.p=o+d*h.t;
+  return 0;}
+// Wszystko poza kolumną: pokój albo podłoga i ściana studia
+bool otoczenie(vec3 ro,vec3 rd,bool cien,inout Hit h){
 #if defined(ODSLUCH) || defined(SALON)
   {Hit k=h;if(pokoj(ro,rd,cien,k))h=k;return h.id>0;}
 #else
-  if(rd.z<0.){t=(ZF-ro.z)/rd.z;vec3 p=ro+rd*t-uStyk;if(t>0.&&t<h.t&&abs(dot(p,uPrawo))<6000.&&-dot(p,uWglab)<9000.){h.t=t;h.id=PODL;h.n=vec3(0,0,1);h.p=ro+rd*t;if(cien)return true;}}
+  float t;if(rd.z<0.){t=(ZF-ro.z)/rd.z;vec3 p=ro+rd*t-uStyk;if(t>0.&&t<h.t&&abs(dot(p,uPrawo))<6000.&&-dot(p,uWglab)<9000.){h.t=t;h.id=PODL;h.n=vec3(0,0,1);h.p=ro+rd*t;if(cien)return true;}}
   float g=dot(rd,uWglab);
   if(g>1e-4){float e=dot(uStyk-ro,uWglab);t=e/g;float z=ro.z+rd.z*t-ZF;
     float s=0.;if(!cien&&uTlo==1&&z<900.)for(int i=ZERO;i<9;i++){float zz=ro.z+rd.z*t-ZF;s=mix(s,falda(max(zz,0.)),.65);t=(e-s)/g;}
@@ -528,17 +532,31 @@ bool scena(vec3 ro,vec3 rd,float tm,bool cien,out Hit h){
   return h.id>0;
 #endif
 }
+bool scena(vec3 ro,vec3 rd,float tm,bool cien,out Hit h){
+  h.t=tm;h.id=0;h.p=vec3(0.);h.n=vec3(0.,0.,1.);int k=kolumna(ro,rd,tm,cien,h);if(k>0)return k==1;
+  return otoczenie(ro,rd,cien,h);}
 // Na ODSLUCH wywołujemy wspólną scena(...,true,z) (unika zawieszenia kompilatora Metal na osobnym scenaCien z pokoj());
 // w pozostałych wariantach lekkie scenaCien() bez raymarchingu przyspiesza FXC/D3D11 (Opera/Chrome) i Mali (Android).
-#ifdef ODSLUCH
+// W krokach (KROK) cień kolumny liczy zawsze kolCien(); o zwrotnicy i pokoju odsłuchowym decydują wtedy zmienne, bo program jest jeden dla wszystkich wnętrz.
+#ifdef KROK
+uniform bool uOds;
+#define TERMTYL (uZw==0)
+#define PELNYCIEN (!uOds)
+#else
+#ifdef ZWROTNICA
+#define TERMTYL false
+#else
+#define TERMTYL true
+#endif
+#define PELNYCIEN true
+#endif
+#if defined(ODSLUCH) && !defined(KROK)
 bool scenaCien(vec3 ro,vec3 rd,float tm){Hit z=Hit(tm,0,vec3(0.),vec3(0.,0.,1.));return scena(ro,rd,tm,true,z);}
 #else
-bool scenaCien(vec3 ro,vec3 rd,float tm){
+bool kolCien(vec3 ro,vec3 rd,float tm){
   vec3 o=toL(ro),d=dL(rd);d+=vec3(equal(d,vec3(0.)))*1e-7;vec3 iv=1./d;float a,b,t;vec3 n;
   vec3 g0=vec3(-uWB,0.,ZF),g1=vec3(uWB,uT+uDC,uHB);if(uGr)g0.y=uGa.y;
-#ifndef ZWROTNICA
-  g1.y=uT+uDC+28.;
-#endif
+  if(TERMTYL)g1.y=uT+uDC+28.;
   if(wPud(o,iv,g0,g1,tm)){
     bool wyj=false;
     if(uCav&&o.y>0.&&o.y<33.&&(wNs(o.xz)||(o.y<8.&&wA(o.xz)))){
@@ -552,25 +570,26 @@ bool scenaCien(vec3 ro,vec3 rd,float tm){
       if(hCab(o,d,iv,tm,t,n))return true;
       if(hBox(o,iv,vec3(-uWB,uT,0.),vec3(uWB,uT+uDC,uB),tm,t,n))return true;}
     if(uGr&&hBox(o,iv,uGa,uGb,tm,t,n))return true;
-#ifndef ZWROTNICA
-    {float yB=uT+uDC,zC=uZ0+38.,hwP=min(55.,uWk-12.);
+    if(TERMTYL&&PELNYCIEN){float yB=uT+uDC,zC=uZ0+38.,hwP=min(55.,uWk-12.);
       if(hBox(o,iv,vec3(-hwP,yB-.2,zC-18.),vec3(hwP,yB+2.2,zC+18.),tm,t,n))return true;
       for(int k=ZERO;k<2;k++)if(hCylY(o,d,vec2(k==0?-22.:22.,zC),7.5,yB+2.2,yB+26.2,tm,t,n))return true;}
-#endif
     if(uNo==0&&wPud(o,iv,vec3(-uWB+15.,10.,ZF),vec3(uWB-15.,uT+uDC-10.,0.),tm))for(int k=ZERO;k<4;k++){
       vec2 c=vec2((k&1)==0?25.-uWB:uWB-25.,k<2?25.:uT+uDC-25.);
       if(hCyl(o,d,c,10.,ZF,0.,tm,t,n))return true;}}
-  if(uNo>0&&wPud(o,iv,vec3(-uWB,-12.,ZF),vec3(uWB,uT+uDC,0.),tm)){
+  if(uNo>0&&PELNYCIEN&&wPud(o,iv,vec3(-uWB,-12.,ZF),vec3(uWB,uT+uDC,0.),tm)){
     float D=uT+uDC,rn=(uNo==1?26.5:uNo==2?12.:8.)*nR();
     for(int i=ZERO;i<4;i++){vec2 c=nC(vec2((i&1)==0?-1.:1.,i<2?0.:D));if(hCyl(o,d,c,rn,ZF,0.,tm,t,n))return true;}}
-#ifdef SALON
+  return false;}
+bool otCien(vec3 ro,vec3 rd,float tm){
+#if defined(SALON) || defined(ODSLUCH)
   {Hit k=Hit(tm,0,vec3(0.),vec3(0.,0.,1.));return pokoj(ro,rd,true,k);}
 #else
-  if(rd.z<0.){t=(ZF-ro.z)/rd.z;vec3 p=ro+rd*t-uStyk;if(t>0.&&t<tm&&abs(dot(p,uPrawo))<6000.&&-dot(p,uWglab)<9000.)return true;}
+  float t;if(rd.z<0.){t=(ZF-ro.z)/rd.z;vec3 p=ro+rd*t-uStyk;if(t>0.&&t<tm&&abs(dot(p,uPrawo))<6000.&&-dot(p,uWglab)<9000.)return true;}
   float g=dot(rd,uWglab);if(g>1e-4){t=dot(uStyk-ro,uWglab)/g;vec3 p=ro+rd*t;float z=p.z-ZF;if(t>0.&&t<tm&&z>0.&&z<3200.&&abs(dot(p-uStyk,uPrawo))<4500.)return true;}
   return false;
 #endif
 }
+bool scenaCien(vec3 ro,vec3 rd,float tm){return kolCien(ro,rd,tm)||otCien(ro,rd,tm);}
 #endif
 
 // ---------- materiały
@@ -773,8 +792,11 @@ float wzorMaski(vec2 p,int tf){
     return clamp(.42+.24*(fx*.5+fy*.5)+.18*(.5+.5*s1)+.10*(.5+.5*s2)+.06*micro,0.,1.);
   }
 }
-Mat mat(Hit h,float foot,bool det){
-  Mat M;M.met=false;M.f0=vec3(.04);M.n=h.n;M.alb=vec3(.5);M.r=.6;M.em=vec3(0.);
+Mat matStart(Hit h){Mat M;M.met=false;M.f0=vec3(.04);M.n=h.n;M.alb=vec3(.5);M.r=.6;M.em=vec3(0.);return M;}
+bool idKol(int i){return i<=6||(i>=9&&i<=11)||i==NOGA||i==NOGC||i==TERM_PL;}
+bool idZw(int i){return i>=ZW_PCB&&i<=ZW_MET;}
+bool idTlo(int i){return i==PODL||i==SCIANA;}
+void matKol(Hit h,float foot,bool det,inout Mat M){
   vec3 p=h.p,a=abs(h.n);float lod=det?max(log2(foot/.25)-.8,0.):4.;
   const vec3 X=vec3(1,0,0),Y=vec3(0,1,0),Z=vec3(0,0,1);
   gF=h.id==FRONT;int fk=-1;vec2 fm=vec2(0.);vec3 fu=X,fv=Z;float fg=gF?uGlF:uGlS;   // fk: która deska forniru; samo fornir() jest wołane raz, za wyborem części
@@ -864,8 +886,17 @@ Mat mat(Hit h,float foot,bool det){
       bool minus=abs(qm.x)<3.6&&abs(qm.y)<.75;
       if(plus||minus){M.alb=vec3(.78,.76,.72);M.r=.45;}
     }
+  }else if(h.id==NOGC){M.alb=vec3(.016,.0155,.015);M.r=.62;M.f0=vec3(.042);float z=p.z/nK();
+    if(uNo==1&&z>-28.&&a.z<.5&&det)M.n=normalize(M.n+vec3(0,0,.35*sin((z+24.)*2.1)));
+  }else if(h.id==NOGA){M.r=.24;if(uNcz){M.alb=vec3(.017,.0165,.016);M.f0=vec3(.05);M.r=.33;}else{M.met=true;M.alb=vec3(0.);M.f0=uMet;}   // toczony metal w kolorze terminali albo czarny
+    vec2 q=p.xy-nC(p.xy);float r=max(length(q),1e-3);
+    if(det)M.n=normalize(M.n+(a.z>.5?vec3(q/r,0.)*.05*sin(r*5.):Z*.03*sin(p.z/nK()*7.)));
+  }else if(h.id==STOP){M.alb=vec3(.01);M.r=.9;}
+  if(fk>=0)fornir(fk,fm,fu,fv,lod,fg,det,M);}
 #ifdef ZWROTNICA
-  }else if(h.id==ZW_PCB){
+void matZw(Hit h,float foot,bool det,inout Mat M){
+  vec3 p=h.p,a=abs(h.n);const vec3 X=vec3(1,0,0),Y=vec3(0,1,0),Z=vec3(0,0,1);
+  if(h.id==ZW_PCB){
     float hwZ=uWB-1.5,yF=uT+1.5,yR=uT+uDC-1.5,yM=.5*(yF+yR),yT=yR-22.;
     float sx=hwZ/118.5,sy=(yR-yF)/307.;
     vec3 baza=uPcb==0?vec3(.74,.68,.58):uPcb==1?vec3(.024,.025,.028):vec3(.018,.125,.052);
@@ -965,14 +996,13 @@ Mat mat(Hit h,float foot,bool det){
     bool rog=abs(p.x)>hwZ-20.&&(p.y<yF+20.||p.y>yR-20.);
     bool pin=p.y<yF+22.||p.y>yR-32.;
     M.f0=(rog||pin)?uMet:vec3(.78,.79,.81);
+  }}
+#else
+void matZw(Hit h,float foot,bool det,inout Mat M){}
 #endif
-  }else if(h.id==NOGC){M.alb=vec3(.016,.0155,.015);M.r=.62;M.f0=vec3(.042);float z=p.z/nK();
-    if(uNo==1&&z>-28.&&a.z<.5&&det)M.n=normalize(M.n+vec3(0,0,.35*sin((z+24.)*2.1)));
-  }else if(h.id==NOGA){M.r=.24;if(uNcz){M.alb=vec3(.017,.0165,.016);M.f0=vec3(.05);M.r=.33;}else{M.met=true;M.alb=vec3(0.);M.f0=uMet;}   // toczony metal w kolorze terminali albo czarny
-    vec2 q=p.xy-nC(p.xy);float r=max(length(q),1e-3);
-    if(det)M.n=normalize(M.n+(a.z>.5?vec3(q/r,0.)*.05*sin(r*5.):Z*.03*sin(p.z/nK()*7.)));
-  }else if(h.id==STOP){M.alb=vec3(.01);M.r=.9;}
-  else if(h.id==PODL){
+void matTlo(Hit h,float foot,bool det,inout Mat M){
+  vec3 p=h.p;
+  if(h.id==PODL){
     vec2 m=vec2(dot(p,uPrawo),dot(p,uWglab))/2400.+.31;float l=det?max(log2(foot/1.17)-.8,0.):5.;
     vec3 c=textureLod(tPos,m,l).rgb;M.alb=uPodl*(c.r+.5);M.r=uTlo==1?.55:.62;M.f0=vec3(.028);
     if(det){float e=exp2(l)/2048.,k=.45/(1.17*exp2(l));
@@ -982,12 +1012,14 @@ Mat mat(Hit h,float foot,bool det){
     M.alb=uSc*(1.+(uTlo==1?.0:.10)*c);M.r=.85;M.f0=vec3(.02);
     float s=clamp((x-uLewa.x)/(uLewa.y-uLewa.x),0.,1.);M.alb*=mix(1.-uLewa.z,1.,s*s*s*(s*(s*6.-15.)+10.));
     if(uTlo==1)M.alb*=smoothstep(3.,9.,z);}
-  else matPokoj(h,foot,det,M);
-  if(fk>=0)fornir(fk,fm,fu,fv,lod,fg,det,M);
+}
+void matKoniec(Hit h,inout Mat M){
   if(zly(dot(M.n,M.n)))M.n=h.n;                       // kierunek powierzchni nigdy nie może być błędną liczbą
   if(lok(h.id))M.n=dW(M.n);
-  if(zly(lum(M.alb)))M.alb=vec3(.5);if(zly(M.r))M.r=.6;
-  return M;}
+  if(zly(lum(M.alb)))M.alb=vec3(.5);if(zly(M.r))M.r=.6;}
+Mat mat(Hit h,float foot,bool det){Mat M=matStart(h);
+  if(idKol(h.id))matKol(h,foot,det,M);else if(idZw(h.id))matZw(h,foot,det,M);else if(idTlo(h.id))matTlo(h,foot,det,M);else matPokoj(h,foot,det,M);
+  matKoniec(h,M);return M;}
 // ---------- odbicie światła: rozproszone + połysk (GGX)
 float p5(float x){float y=x*x;return y*y*x;}
 void ev(vec3 n,vec3 v,vec3 l,Mat M,float ps,out float fd,out vec3 fs,out float pdf){
@@ -1019,12 +1051,11 @@ bool n0x(Hit h){return h.id==POKOJ&&dot(h.n,uPrawo)>.5;}   // okno w lewej ścia
 `;
 
 // Pełne światło: próbki wielokrotnych odbić
-const sledz = `
-// K12: mapa otoczenia HDRI CC0 (uHdri = 1) zastępuje syntetyczne wOdb() wyłącznie w odbiciu lustrzanym S. Światło rozproszone I zostaje przy uAmb,
+const odbicia = `// K12: mapa otoczenia HDRI CC0 (uHdri = 1) zastępuje syntetyczne wOdb() wyłącznie w odbiciu lustrzanym S. Światło rozproszone I zostaje przy uAmb,
 // więc ściany i tło nie jaśnieją. Mapa jest znormalizowana do średniej wOdb() po sferze (uHdriK), zmienia się rysunek odbić, a nie ich energia.
 // Bez wygaszania według pb (jak w próbie z Etapu 6, para_06): prawdziwa mapa uśrednia się w odbiciach półmatowych sama, a lampy są przycięte do 30 x średnia.
 // Pokój odsłuchowy nie ma mapy: zamknięte wnętrze, promień nigdy nie wychodzi poza scenę (pomiar K12: zmiana 0,0/255), a program ma zajęte 16/16 jednostek tekstur.
-#ifndef ODSLUCH
+#if !defined(ODSLUCH) || defined(KROK)
 uniform int uHdri;uniform sampler2D tHdri;uniform float uHdriK,uHdriObr;
 vec3 hdri(vec3 d){vec3 q=vec3(dot(d,uPrawo),-dot(d,uWglab),d.z);return textureLod(tHdri,vec2(atan(q.y,q.x)/(2.*PI)+.5+uHdriObr,acos(clamp(q.z,-1.,1.))/PI),0.).rgb*uHdriK;}
 #else
@@ -1071,10 +1102,13 @@ void fAkryl(vec3 ro,vec3 rd,float tm,inout vec3 S,inout float akrT){
       if(edge2>.5){S+=uAmb*vec3(.80,.92,.96)*.10*akrT;akrT*=.84;}
       else akrT*=1.-fr2*.55;}}}
 #endif
+`;
+const sledz = odbicia + `
 // Pokój odsłuchowy ze zwrotnicą to najcięższy program. Kompilator Direct3D wkleja scena() w każde miejsce wywołania, a tu były dwa (promień drogi i cień):
 // Opera na Windows ARM traciła na nim kontekst. W tym jednym wariancie oba promienie idą więc przez wspólne wywołanie:
 // obrót pętli z faza = false śledzi drogę i liczy światło, następny z faza = true sprawdza cień i losuje dalszy kierunek. Kolejność działań i liczb losowych
 // jest ta sama, więc obraz też. Rozmiar po rozwinięciu funkcji: 87,6 tys. instrukcji przed zmianami, 44,6 tys. teraz.
+// Na Windows (Direct3D) to nie wystarczyło i tam pracują małe kroki (niżej), ten program zostaje dla pozostałych systemów.
 // LEKKI: Opera dostaje tak samo złożony także pokój bez zwrotnicy (obraz ten sam, liczenie ok. 10% wolniejsze, program o jedną trzecią mniejszy).
 #if defined(ODSLUCH) && (defined(ZWROTNICA) || defined(LEKKI))
 #define JEDNA
@@ -1083,11 +1117,11 @@ float rowno(uint h,int i,float a){return fract(float(h>>8)/16777216.+float(i)*a)
 layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;layout(location=2) out vec4 o2;layout(location=3) out vec4 o3;
 void main(){
   vec3 sI=vec3(0.),sS=vec3(0.),sA=vec3(0.),sT=vec3(0.);vec2 sN=vec2(0.);float sD=0.,sR=0.;
-  uvec3 hp=pcg3(uvec3(gl_FragCoord.xy,uint(uStart)+977u));rs=hp.x;
+  uvec3 hp=pcg3(uvec3(FC,uint(uStart)+977u));rs=hp.x;
   float pix=2.*uTan/uRes.y;
   for(int s=0;s<uSpp;s++){int ix=uStart+s;
     vec2 j=q2(0,ix);j=vec2(j.x<.5?sqrt(2.*j.x)-1.:1.-sqrt(2.-2.*j.x),j.y<.5?sqrt(2.*j.y)-1.:1.-sqrt(2.-2.*j.y))*.9*uJs+uJl;
-    vec2 c=((gl_FragCoord.xy+j)*2.-uRes)/uRes.y*uTan-uDol;
+    vec2 c=((FC+j)*2.-uRes)/uRes.y*uTan-uDol;
     vec3 dir=uF+c.x*uR+c.y*uU;vec2 ld=vec2(rnd(),rnd());ld=sqrt(ld.x)*vec2(cos(6.2831853*ld.y),sin(6.2831853*ld.y))*uLens;
     vec3 ro=uCam+ld.x*uR+ld.y*uU,rd=normalize(uCam+dir*uFocus-ro);
     vec3 tD=vec3(1.),tS=vec3(1.),I=vec3(0.),S=vec3(0.),A=vec3(0.);float pb=0.;bool first=true;
@@ -1168,6 +1202,149 @@ void main(){vec2 f=gl_FragCoord.xy+uJit,c=(f*2.-uRes)/uRes.y*uTan-uDol;vec3 rd=n
   g0=vec4(A,r);g1=vec4(min(d,3e4),min(length(w),3e4),(f-q)/uRes);g2=vec4(oct(n),em,float(h.id));}
 `;
 export const trace = (wn, zw = 0, lekki = false) => wspolne(wn, zw) + (lekki ? '#define LEKKI\n' : '') + sledz, plan = (wn, zw = 0) => wspolne(wn, zw) + rzut;   // wn: pokój odsłuchowy; zw: odsłonięta zwrotnica w podstawie
+
+// ---------- to samo śledzenie w małych krokach (Windows, Direct3D)
+// Kompilator Direct3D rozwija cały program razem z pętlami próbek i odbić: na Windows ARM trace(1,1) kompilował się 213 s, a przy pierwszym użyciu kontekst przepadał.
+// Tutaj każdy krok jednego odbicia to osobny mały program bez tych pętli, a stan promienia leży w teksturach. Kolejność kroków prowadzi strona/kroki.js:
+//   start -> [bryla* -> mat* -> (pierwszy, akryl) -> swiatlo -> cien* -> dodaj -> dalej] x liczba odbić -> koniec -> zlozenie
+// Bryła i materiał są podzielone na kolumnę, zwrotnicę i otoczenie, więc wnętrza i zwrotnica nie mnożą programów. Najbliższe trafienie wybiera bufor głębi.
+// Wzory i kolejność liczb losowych są te same co w trace(): przy jednej próbce na wywołanie obraz zgadza się z trace(). Zmiana w sledz wymaga tej samej zmiany tutaj.
+const krok = (wn, zw, tresc) => wspolne(wn, zw, true) + tresc;
+const WEJ = 'uniform highp sampler2D ', PX = 'ivec2 p=ivec2(gl_FragCoord.xy);';
+const LOSY = `
+uniform int uOdb,uIx,uBaza;
+uvec3 hpix(){return pcg3(uvec3(FC,uint(uBaza)+977u));}
+float rowno(uint h,int i,float a){return fract(float(h>>8)/16777216.+float(i)*a);}
+void rsZ(float a,float b){rs=(uint(a)<<16)|uint(b);}
+vec2 rsD(){return vec2(float(rs>>16),float(rs&65535u));}
+`;
+const kStart = WEJ + `tMaska;` + LOSY + `
+layout(location=0) out vec4 s0;layout(location=1) out vec4 s1;layout(location=2) out vec4 s2;layout(location=3) out vec4 s3;
+void main(){
+  s0=s1=s2=s3=vec4(0.);if(texelFetch(tMaska,ivec2(FC),0).r>.5)return;       // piksel już zbiegł (próbkowanie adaptacyjne)
+  uvec3 hp=hpix();rs=hp.x;if(uIx!=uBaza)rs=pcg3(uvec3(hp.x,uint(uIx),7u)).x;int ix=uIx;
+  vec2 j=q2(0,ix);j=vec2(j.x<.5?sqrt(2.*j.x)-1.:1.-sqrt(2.-2.*j.x),j.y<.5?sqrt(2.*j.y)-1.:1.-sqrt(2.-2.*j.y))*.9*uJs+uJl;
+  vec2 c=((FC+j)*2.-uRes)/uRes.y*uTan-uDol;
+  vec3 dir=uF+c.x*uR+c.y*uU;vec2 ld=vec2(rnd(),rnd());ld=sqrt(ld.x)*vec2(cos(6.2831853*ld.y),sin(6.2831853*ld.y))*uLens;
+  vec3 ro=uCam+ld.x*uR+ld.y*uU,rd=normalize(uCam+dir*uFocus-ro);vec2 r=rsD();
+  s0=vec4(ro,0.);s1=vec4(rd,1.);s2=vec4(1.,1.,1.,r.x);s3=vec4(1.,1.,1.,r.y);}`;
+const kStartPlan = `uniform vec2 uJit;
+layout(location=0) out vec4 s0;layout(location=1) out vec4 s1;layout(location=2) out vec4 s2;layout(location=3) out vec4 s3;
+void main(){vec2 f=FC+uJit,c=(f*2.-uRes)/uRes.y*uTan-uDol;s0=vec4(uCam,0.);s1=vec4(normalize(uF+c.x*uR+c.y*uU),1.);s2=s3=vec4(1.);}`;
+// promień: droga (tRo = s0, tRd = s1, w = 1) albo cień (tRo = punkt, tRd = kierunek, w = zasięg); w = 0: nie ma czego liczyć.
+// Kolumna rysuje pierwsza i zapisuje każdy piksel (także brak trafienia), otoczenie tylko bliższe trafienia; dzięki temu nie trzeba czyścić buforów
+const PROM = WEJ + `tRo,tRd;uniform bool uCien,uPierw;
+layout(location=0) out vec4 hA;layout(location=1) out vec4 hB;
+`;
+const kBryla = PROM + `
+void main(){${PX}hA=hB=vec4(0.);gl_FragDepth=1.;vec4 R=texelFetch(tRd,p,0);if(R.w<=0.)return;gP=uPierw;gPix=2.*uTan/uRes.y;Hit h=Hit(1e5,0,vec3(0.),vec3(0.,0.,1.));
+  int k=kolumna(texelFetch(tRo,p,0).xyz,R.xyz,1e5,false,h);if(k==0&&h.id==0)return;
+  hA=vec4(h.p,h.t);hB=vec4(h.n,k==2?-1.:float(h.id));gl_FragDepth=k>0?0.:h.t*1e-5;}`;
+const kBrylaOt = PROM + `
+void main(){${PX}vec4 R=texelFetch(tRd,p,0);if(R.w<=0.)discard;gP=uPierw;gPix=2.*uTan/uRes.y;float tm=uCien?R.w:1e5;Hit h=Hit(tm,0,vec3(0.),vec3(0.,0.,1.));vec3 ro=texelFetch(tRo,p,0).xyz;
+#if defined(ODSLUCH) || defined(SALON)
+  if(!otoczenie(ro,R.xyz,uCien,h))discard;
+#else
+  if(uCien){if(!otCien(ro,R.xyz,tm))discard;}else if(!otoczenie(ro,R.xyz,false,h))discard;
+#endif
+  if(uCien){hA=hB=vec4(1.);gl_FragDepth=0.;return;}
+  hA=vec4(h.p,h.t);hB=vec4(h.n,float(h.id));gl_FragDepth=h.t*1e-5;}`;
+const kCien = PROM + `
+void main(){${PX}vec4 R=texelFetch(tRd,p,0);hA=hB=vec4(R.w>0.&&kolCien(texelFetch(tRo,p,0).xyz,R.xyz,R.w)?1.:0.);}`;
+const TRAF = WEJ + `s0,s1,s2,s3,hA,hB;
+Hit traf(ivec2 p){vec4 a=texelFetch(hA,p,0),b=texelFetch(hB,p,0);return Hit(a.w,int(b.w),a.xyz,b.xyz);}
+`;
+// materiał: każda część rysuje tylko swoje piksele. Materiały pokoju same losują (losuje = 1), wtedy stan losowania idzie dalej w m2.w i m3.w, inaczej m2.w = -1;
+// kolumna ma 12 tekstur drewna i tkanin, więc nie starczyłoby jej jednostek na s2 i s3 (limit 16).
+const kMat = (czyje, fn, losuje = 0) => TRAF + LOSY + `uniform bool uPlan;
+layout(location=0) out vec4 m0;layout(location=1) out vec4 m1;layout(location=2) out vec4 m2;layout(location=3) out vec4 m3;
+void main(){${PX}vec4 R=texelFetch(s1,p,0);if(R.w<=0.)discard;Hit h=traf(p);if(h.id<=0||!(${czyje}))discard;
+  ${losuje ? 'rsZ(texelFetch(s2,p,0).w,texelFetch(s3,p,0).w);' : ''}gP=uPlan;vec3 ng=h.n;if(lok(h.id))ng=dW(h.n);bool det=uPlan||uOdb==0;
+  float foot=h.t*(2.*uTan/uRes.y)/sqrt(max(abs(dot(ng,R.xyz)),.08));Mat M=matStart(h);${fn}(h,foot,det,M);matKoniec(h,M);vec2 r=${losuje ? 'rsD()' : 'vec2(-1.)'};
+  m0=vec4(M.alb,M.r);m1=vec4(M.f0,M.met?1.:0.);m2=vec4(M.n,r.x);m3=vec4(M.em,r.y);}`;
+const kPierwszy = TRAF + WEJ + `m0;
+layout(location=0) out vec4 f0;layout(location=1) out vec4 f1;
+void main(){${PX}f0=f1=vec4(0.);if(texelFetch(s1,p,0).w<=0.)return;Hit h=traf(p);if(h.id<=0){f0=vec4(1.,1.,1.,1e4);return;}
+  vec4 a=texelFetch(m0,p,0);f0=vec4(a.rgb,h.t);f1=vec4(oct(lok(h.id)?dW(h.n):h.n),a.w,0.);}`;
+const kAkryl = odbicia + TRAF + `
+layout(location=0) out vec4 k0;
+void main(){${PX}k0=vec4(0.,0.,0.,1.);vec4 R=texelFetch(s1,p,0);if(R.w<=0.)return;Hit h=traf(p);fAkryl(texelFetch(s0,p,0).xyz,R.xyz,h.id>0?h.t:1e5,k0.xyz,k0.w);}`;
+const MATW = WEJ + `m0,m1,m2,m3,k0;uniform bool uAk;
+Mat matW(ivec2 p){vec4 a=texelFetch(m0,p,0),b=texelFetch(m1,p,0),c=texelFetch(m2,p,0),d=texelFetch(m3,p,0);if(c.w<0.)rsZ(texelFetch(s2,p,0).w,texelFetch(s3,p,0).w);else rsZ(c.w,d.w);Mat M;M.alb=a.rgb;M.r=a.w;M.f0=b.rgb;M.met=b.w>.5;M.n=c.xyz;M.em=d.xyz;return M;}
+float szansa(Mat M,vec3 n,vec3 v,bool first){float fr=M.f0.x+(1.-M.f0.x)*p5(1.-max(dot(n,v),0.)),ps=M.met?1.:clamp(fr/(fr+(1.-fr)*lum(M.alb)),.12,.88);
+  if(first&&!M.met)ps=max(ps,mix(.5,.12,smoothstep(.04,.30,M.r)));return ps;}
+vec3 wygladz(vec3 n,vec3 v){return dot(n,v)<.02?normalize(n+v*(.02-dot(n,v)+.02)):n;}
+`;
+// światło: lampy trafione po drodze, tło, własne świecenie i wylosowana lampa albo słońce; to ostatnie czeka na wynik cienia
+const kSwiatlo = odbicia + TRAF + LOSY + MATW + `
+layout(location=0) out vec4 l0;layout(location=1) out vec4 l1;layout(location=2) out vec4 l2;layout(location=3) out vec4 l3;layout(location=4) out vec4 l4;layout(location=5) out vec4 l5;
+void main(){${PX}l0=l1=l2=l3=l4=l5=vec4(0.);vec4 q0=texelFetch(s0,p,0),q1=texelFetch(s1,p,0);if(q1.w<=0.)return;
+  vec3 ro=q0.xyz,rd=q1.xyz,tD=texelFetch(s2,p,0).xyz,tS=texelFetch(s3,p,0).xyz,I=vec3(0.),S=vec3(0.);float pb=q0.w,akrT=1.;int b=uOdb,ix=uIx;bool first=b==0;Hit h=traf(p);bool hit=h.id>0;
+  if(!hit)h.t=1e5;
+  if(uAk&&first){vec4 k=texelFetch(k0,p,0);S+=k.xyz;akrT=k.w;}
+  if(!first){for(int i=0;i<4;i++){float g=-dot(rd,lN[i]);if(g<=0.||lQ[i]<=0.)continue;vec3 w=lP[i]-ro;float t=-dot(w,lN[i])/g;if(t<=0.||t>=h.t)continue;
+      vec3 q=rd*t-w;if(abs(dot(q,lU[i]))>dot(lU[i],lU[i])||abs(dot(q,lV[i]))>dot(lV[i],lV[i]))continue;
+      float pl=lQ[i]*t*t/(g*lA[i]),m=pb*pb/(pb*pb+pl*pl);vec3 e=wzorLampy(i,q)*m;
+      if(b>1)e=min(e,vec3(1.5));I+=tD*e;S+=min(tS*e,vec3(12.));}}
+  if(!hit){if(first)I=uAmb;else{I+=tD*uAmb;S+=uHdri>0?tS*uAmb*hdri(rd):tS*uAmb*mix(1.,wOdb(rd),smoothstep(5.,60.,pb));}l2=vec4(I,0.);l3=vec4(S,0.);return;}
+  vec3 P=ro+rd*h.t,v=-rd,ng=h.n;if(lok(h.id))ng=dW(h.n);Mat M=matW(p);
+  if(first){if(!uBezEm)S+=M.em;}else if(pb>30.)S+=min(tS*M.em*(n0x(h)?1.:0.),vec3(4.));
+  vec3 n=wygladz(M.n,v);P+=ng*.08;float ps=szansa(M,n,v,first);uvec3 hp=hpix();
+  vec2 u=q2(b*2+1,ix);float w=b<2?rowno(b==0?hp.y:hp.z,ix,b==0?.5677644:.4031242):rnd(),acc=uSq,fd,pdf;vec3 fs;
+  bool cTest=false,slon=w<uSq;vec3 l=vec3(0.),e=vec3(0.);float cMax=0.;int L=4;   // kierunek słońca albo lampy, potem jedno wspólne ev()
+  if(slon){l=normalize(uSl+.011*(u.x*2.-1.)*normalize(lU[0])+.011*(u.y*2.-1.)*normalize(lV[0]));
+    if(dot(ng,l)>0.){float g=-dot(l,lN[0]),t=-dot(lP[0]-P,lN[0])/g;vec3 q=P+l*t-lP[0];vec2 k=vec2(dot(q,lU[0])/dot(lU[0],lU[0]),dot(q,lV[0])/dot(lV[0],lV[0]))*.62;
+      if(t>0.&&max(abs(k.x),abs(k.y))<1.&&szyby(k,vec2(2.,3.))>0.){cTest=true;cMax=t;}}
+  }else{for(int i=0;i<5;i++){acc+=lQ[i];if(w<acc){L=i;break;}}
+    vec3 ql=(u.x*2.-1.)*lU[L]+(u.y*2.-1.)*lV[L],q=lP[L]+ql-P;float d2=dot(q,q),d=sqrt(d2);l=q/d;float cl=-dot(l,lN[L]);
+    if(cl>0.&&lQ[L]>0.&&dot(ng,l)>0.){cTest=true;cMax=d-.3;acc=lQ[L]*d2/(cl*lA[L]);e=wzorLampy(L,ql);}}
+  if(cTest){ev(n,v,l,M,ps,fd,fs,pdf);
+    if(slon){cTest=pdf>0.;e=uSe/uSq;if(M.r<.2)fs*=0.;}
+    else{cTest=pdf>1e-12;float m=L==4?1.:acc*acc/(acc*acc+pdf*pdf);if(L==4)fs=vec3(0.);e=e*m/acc;}
+    if(cTest){l0=vec4(l,cMax);l1=vec4(P,0.);
+      if(first){l4=vec4(e*fd*akrT,0.);l5=vec4(min(e*fs,vec3(slon?6.:60.))*akrT,0.);}
+      else{vec3 f=min(e*(fd*M.alb+fs),vec3(b>1?1.5:3.));l4=vec4(tD*f,0.);l5=vec4(tS*f,0.);}}}
+  l2=vec4(I,0.);l3=vec4(S,0.);}`;
+const kDodaj = WEJ + `l0,l2,l3,l4,l5,tCien;
+layout(location=0) out vec4 i0;layout(location=1) out vec4 i1;
+void main(){${PX}bool jasno=texelFetch(l0,p,0).w>0.&&texelFetch(tCien,p,0).r<.5;i0=texelFetch(l2,p,0);i1=texelFetch(l3,p,0);if(jasno){i0+=texelFetch(l4,p,0);i1+=texelFetch(l5,p,0);}}`;
+const kDalej = TRAF + LOSY + MATW + WEJ + `f0;
+layout(location=0) out vec4 n0;layout(location=1) out vec4 n1;layout(location=2) out vec4 n2;layout(location=3) out vec4 n3;
+void main(){${PX}n0=n1=n2=n3=vec4(0.);vec4 q1=texelFetch(s1,p,0);if(q1.w<=0.)return;Hit h=traf(p);if(h.id<=0)return;
+  vec3 rd=q1.xyz,P=texelFetch(s0,p,0).xyz+rd*h.t,v=-rd,ng=h.n,tD=texelFetch(s2,p,0).xyz,tS=texelFetch(s3,p,0).xyz;if(lok(h.id))ng=dW(h.n);Mat M=matW(p);int b=uOdb,ix=uIx;bool first=b==0;
+  vec3 n=wygladz(M.n,v);P+=ng*.08;float ps=szansa(M,n,v,first),akrT=uAk&&first?texelFetch(k0,p,0).w:1.,fd,pdf;vec3 fs;
+  if(b>2){rnd();rnd();}if(b>1)rnd();                                        // te same liczby zużył krok światła
+  uvec3 hp=hpix();float w=b==0?rowno(hp.x^hp.z,ix,.5574385):rnd();vec2 u=q2(b*2+2,ix);
+  vec3 ld2=losuj(n,v,M,ps,w,u);if(dot(ld2,ng)<=0.)return;
+  ev(n,v,ld2,M,ps,fd,fs,pdf);if(pdf<1e-9)return;
+  if(first){tD=vec3(M.met?0.:min(fd/pdf,20.))*akrT;tS=min(fs/pdf,vec3(20.))*akrT;}else{vec3 f=min((fd*M.alb+fs)/pdf,vec3(20.));tD*=f;tS*=f;}
+  if(b>1&&!(uTlo==2&&b==uMaxB-1)){float k=min(max(lum(tD)*lum(texelFetch(f0,p,0).rgb),lum(tS)),.95);if(rnd()>k)return;tD/=k;tS/=k;}
+  vec2 r=rsD();n0=vec4(P,pdf);n1=vec4(ld2,1.);n2=vec4(tD,r.x);n3=vec4(tS,r.y);}`;
+// zamknięte wnętrza: światło, które zostałoby po ostatnim odbiciu
+const kKoniec = WEJ + `s1,s2,s3;
+layout(location=0) out vec4 i0;layout(location=1) out vec4 i1;
+void main(){${PX}if(texelFetch(s1,p,0).w<=0.)discard;i0=vec4(texelFetch(s2,p,0).rgb*uAmb,0.);i1=vec4(texelFetch(s3,p,0).rgb*uAmb,0.);}`;
+const kZlozenie = WEJ + `i0,i1,f0,f1;uniform vec2 uKaf;   // rysuje już do bufora zdjęcia, więc kafel zaczyna się w uKaf
+layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;layout(location=2) out vec4 o2;layout(location=3) out vec4 o3;
+void main(){ivec2 p=ivec2(gl_FragCoord.xy-uKaf);vec3 I=min(czy(texelFetch(i0,p,0).rgb),vec3(40.)),S=min(czy(texelFetch(i1,p,0).rgb),vec3(80.));vec4 a=texelFetch(f0,p,0),n=texelFetch(f1,p,0);
+  o0=vec4(I,n.x);o1=vec4(S,n.y);o2=vec4(a.rgb,min(a.w,3e4));o3=vec4(I*a.rgb+S,n.z);}`;
+const kZlozPlan = WEJ + `s1,hA,hB,m0,m3;uniform vec2 uKaf,uJit;
+layout(location=0) out vec4 g0;layout(location=1) out vec4 g1;layout(location=2) out vec4 g2;
+uniform vec3 uCamP,uRP,uUP,uFP;uniform vec2 uDolP;uniform float uGaP;uniform vec2 uRotP;
+void main(){ivec2 p=ivec2(gl_FragCoord.xy-uKaf);vec2 f=gl_FragCoord.xy+uJit;vec3 rd=texelFetch(s1,p,0).xyz;vec4 a=texelFetch(hA,p,0),b=texelFetch(hB,p,0);Hit h=Hit(a.w,max(int(b.w),0),a.xyz,b.xyz);
+  vec3 A=vec3(1.),n=-rd,P=uCam+rd*1e4;float r=1.,em=0.,d=1e4;
+  if(h.id>0){n=h.n;if(lok(h.id))n=dW(n);vec4 M=texelFetch(m0,p,0);A=M.rgb;r=M.w;em=texelFetch(m3,p,0).g;d=h.t;P=uCam+rd*h.t;
+    if(lok(h.id)){vec3 p=h.p;if(h.id==MASK)p.y+=uGaP-uGa.y;p.y-=uOS;p.xy=vec2(uRotP.x*p.x-uRotP.y*p.y,uRotP.y*p.x+uRotP.x*p.y);p.y+=uOS;P=p;}}
+  vec3 w=P-uCamP;float z=max(dot(w,uFP),1.);vec2 q=((vec2(dot(w,uRP),dot(w,uUP))/z+uDolP)/uTan*uRes.y+uRes)*.5;
+  g0=vec4(A,r);g1=vec4(min(d,3e4),min(length(w),3e4),(f-q)/uRes);g2=vec4(oct(n),em,float(h.id));}`;
+const kMaska = `precision highp float;precision highp sampler2D;uniform sampler2D tPrev;layout(location=0) out vec4 o;void main(){if(texelFetch(tPrev,ivec2(gl_FragCoord.xy),0).r>=0.)discard;o=vec4(1.);}`;
+// nazwa -> treść programu; wspólne są potrzebne zawsze, reszta zależnie od wnętrza i zwrotnicy (kroki.js: CZESCI)
+export const kroki = {
+  start: () => krok(0, 0, kStart), startPlan: () => krok(0, 0, kStartPlan), pierwszy: () => krok(0, 0, kPierwszy), swiatlo: () => krok(0, 0, kSwiatlo), dodaj: () => krok(0, 0, kDodaj), dalej: () => krok(0, 0, kDalej),
+  koniec: () => krok(0, 0, kKoniec), zlozenie: () => krok(0, 0, kZlozenie), zlozPlan: () => krok(0, 0, kZlozPlan), maska: () => kMaska,
+  brylaKolumna: () => krok(0, 0, kBryla), brylaZwrotnica: () => krok(0, 1, kBryla), cienKolumna: () => krok(0, 0, kCien), brylaStudio: () => krok(0, 0, kBrylaOt), brylaPokoj: () => krok(1, 0, kBrylaOt), brylaSalon: () => krok(2, 0, kBrylaOt),
+  matKolumna: () => krok(0, 0, kMat('idKol(h.id)', 'matKol')), matZwrotnica: () => krok(0, 1, kMat('idZw(h.id)', 'matZw')), matStudio: () => krok(0, 0, kMat('idTlo(h.id)', 'matTlo')),
+  matPokoj: () => krok(1, 0, kMat('!idKol(h.id)&&!idZw(h.id)', 'matPokoj', 1)), matSalon: () => krok(2, 0, kMat('!idKol(h.id)&&!idZw(h.id)', 'matPokoj')), akryl: () => krok(0, 1, kAkryl)};
 
 // Pamięć światła: dokłada nową próbkę do tego, co wiadomo z poprzednich klatek o tym samym punkcie sceny
 export const pamiec = head + `

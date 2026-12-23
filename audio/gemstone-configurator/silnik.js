@@ -1,6 +1,7 @@
 // Silnik obrazu: three.js prowadzi kamerę, tekstury i bufory, a shader liczy bieg światła.
 import * as THREE from 'three';
 import {vert, trace, plan, pamiec, filtr, wywolaj, zloz, wygladz, pokaz, adaptPrzed, adaptJas, adaptZnacz, adaptStat} from './shader.js';
+import {Kroki, czesci} from './kroki.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const lin = c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
@@ -147,7 +148,7 @@ const JL = 1, SIG = 1.5;
 const PRZERWA = 1000, PROBA_PO = 30000, ZAJETA_PO = 12000;
 const POZIOMY = [[.4, .2], [.55, .28], [.75, .34], [1, .42], [1, .52], [1, .66], [1, .85]];   // rozdzielczość planu i światła w ruchu
 export class Silnik {
-  static odcisk = `${trace(1, 1).length}.${trace(1, 0).length}.2`;   // zmienia się razem z shaderem: app.js zapomina wtedy, które warianty nie działały
+  static odcisk = `${trace(1, 1).length}.${trace(1, 0).length}.3`;   // zmienia się razem z shaderem: app.js zapomina wtedy, które warianty nie działały
   constructor(canvas) {
     let powodKontekstu = '';
     const naBladKontekstu = e => { if (e?.statusMessage) powodKontekstu = e.statusMessage; };
@@ -218,6 +219,9 @@ export class Silnik {
     this.mF = M(filtr, {t0: null, t1: null, t2: null, t3: null, uK: 1, uSig: 1, uWl: 0, uPer: false});
     this.mW = M(wywolaj, {t0: null, t1: null, t2: null, t3: null, r0: null, r1: null, uPas: 0, uIsk: false, uStopa: 1});
     this.mP = M(pokaz, {tA: null, tA2: null, tB: null, uMix: 0, uMix2: 0, uCan: new THREE.Vector2()});
+    // Direct3D (Chrome, Edge, Opera i Firefox na Windows): śledzenie w małych krokach zamiast jednego wielkiego programu. ?kroki=1 włącza je wszędzie, ?kroki=0 wyłącza.
+    this.kr = null; if (q.get('kroki') !== '0' && (q.get('kroki') === '1' || /Direct3D|D3D11/i.test(this.kartaStala.karta)) && this.typ === THREE.FloatType && Math.min(maxDraw, maxAttach) >= 6 && maxJedn >= 16) {
+      this.kr = new Kroki(r, q.get('dokladnie') === '1'); this.mT.kroki = this.mG.kroki = {wn: 0, zw: 0}; this.mG.plan = true; }
     this.uAdaptive = ADAPTACJA === 1 && q.get('adaptacja') !== '0' && pelna && !wymusPolowke && !androidBezpieczny && (!this.jestAndroid || q.get('adaptacja') === '1') ? 1 : 0;
     this.adaptBlad = ADAPTACJA === 1 && q.get('adaptacja') !== '0' && this.uAdaptive === 0 ? (wymusPolowke ? 'wyłączone w trybie 16-bit (?polowka=1)' : androidBezpieczny ? 'wyłączone domyślnie na Androidzie (ochrona pamięci GPU)' : 'brak EXT_color_buffer_float + EXT_float_blend (RGBA32F)') : null;
     this.mAp = M(adaptPrzed, {tAcc: null, tStat: null, uB: 0, uN: 0, uProg: PROG_ADAPT, uNmin: N_MIN, uOcen: false});
@@ -234,7 +238,7 @@ export class Silnik {
       if (failAcc) {
         this.typBuforaBlad = `niepełny bufor ${failAcc[0]} FloatType (0x${failAcc[1].toString(16)}) → przełączono na HalfFloatType (16-bit)`;
         this.adaptBlad = this.adaptBlad ?? 'wyłączone po przełączeniu na HalfFloatType';
-        this.typ = THREE.HalfFloatType; this.uAdaptive = 0; this.bufor = new Uint16Array(4);
+        this.typ = THREE.HalfFloatType; this.uAdaptive = 0; this.bufor = new Uint16Array(4); if (this.kr) { this.kr = null; delete this.mT.kroki; delete this.mG.kroki; }
         this.zestawy = {still: this.zestaw(), foto: this.zestaw()};
       }
     }
@@ -313,19 +317,22 @@ export class Silnik {
     const L = {tFront: 'front', tKraw: 'krawedz', tPodst: 'podstawa', tBokP: 'bokpodst', tCzolo: 'czolo', tBok: 'bok', tGora: 'gora', tTyl: 'tyl', tLen: 'len', tPos: 'posadzka'}, U = this.mT.uniforms;
     this.obrazy = {}; const pusta = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); pusta.needsUpdate = true; U.tKam.value = U.tArk.value = U.tProsty.value = pusta;
     const wpisyT = Object.entries(L); let texMam = 0;
-    const jeden = async (u, f, liczyc = false) => { const t = await this.tekstura(f); U[u].value = t; this.obrazy[f] = t.image; if (liczyc && gotP >= listaProg.length) window.start?.etap?.(`Przygotowuję materiały (${++texMam}/${wpisyT.length})…`, .05 * (texMam / wpisyT.length)); };
+    const jeden = async (u, f, liczyc = false) => { const t = await this.tekstura(f); U[u].value = t; this.obrazy[f] = t.image; if (liczyc && gotP >= ileP) window.start?.etap?.(`Przygotowuję materiały (${++texMam}/${wpisyT.length})…`, .05 * (texMam / wpisyT.length)); };
     const listaProg = [[this.mT, 'trace(0)'], [this.mG, 'plan(0)'], [this.mH, 'pamiec'], [this.mF, 'filtr'], [this.mZ, 'zloz'], [this.mA, 'wygladz'], [this.mW, 'wywolaj'], [this.mP, 'pokaz'], ...(this.uAdaptive ? [[this.mAp, 'adaptPrzed'], [this.mAj, 'adaptJas'], [this.mAz, 'adaptZnacz'], [this.mAs, 'adaptStat']] : [])];
-    let gotP = 0; window.start?.shader?.(0, listaProg.length);
+    let gotP = 0;
+    // małe kroki: zamiast trace(0) i plan(0) kilkanaście drobnych programów, każdy od razu raz użyty
+    const drobne = this.kr ? czesci(0) : []; if (this.kr) listaProg.splice(0, 2); const ileP = listaProg.length + drobne.length, mam = () => window.start?.shader?.(++gotP, ileP); window.start?.shader?.(0, ileP);
+    const wszystkie = Promise.all(drobne.map(n => this.czesc(n).then(mam))); wszystkie.catch(() => {}); if (this.oszczedny) await wszystkie;
     // Na Androidzie i Operze najpierw kompilujemy shadery po kolei przy pustym VRAM (z chwilą oddechu dla watchdoga GPU), a dopiero potem wgrywamy tekstury.
     if (this.oszczedny) {
       const pauza = this.jestAndroid ? 0 : 20;
-      for (const [m, naz] of listaProg) { await this.program(m, naz); window.start?.shader?.(++gotP, listaProg.length); await new Promise(r => setTimeout(r, pauza)); }
+      for (const [m, naz] of listaProg) { await this.program(m, naz); mam(); await new Promise(r => setTimeout(r, pauza)); }
       for (const x of wpisyT) await jeden(...x, true);
       this.prosty = jeden('tProsty', 'prosty').then(() => { if (this.s) { this.klucz = null; this.zestawy.still.grupy = null; this.ustaw(this.chce); } });
       this.prosty.catch(() => {}); if (czekajNaProsty) await this.prosty;
       return;
     }
-    const programy = Promise.all(listaProg.map(([m, naz]) => this.program(m, naz).then(() => window.start?.shader?.(++gotP, listaProg.length))));
+    const programy = Promise.all([wszystkie, ...listaProg.map(([m, naz]) => this.program(m, naz).then(mam))]);
     this.prosty = jeden('tProsty', 'prosty').then(() => { if (this.s) { this.klucz = null; this.zestawy.still.grupy = null; this.ustaw(this.chce); } });   // nowa tekstura: zdjęcie liczy się całe   // słoje proste są potrzebne tylko w części fornirów i wnętrz, więc zwykle dochodzą później
     this.prosty.catch(() => {}); await Promise.all([programy, ...wpisyT.map(x => jeden(...x, true)), czekajNaProsty && this.prosty]);
   }
@@ -334,7 +341,12 @@ export class Silnik {
     const t0 = performance.now(), wpis = {nazwa, s: null, od: t0}; this.czasyKomp.push(wpis);
     return this.kompiluj(m, nazwa, limitMs).then(() => { wpis.s = (performance.now() - t0) / 1000; this.naCzas?.(nazwa, wpis.s); }, e => { wpis.zle = true; wpis.s = (performance.now() - t0) / 1000; throw e; });
   }
-  opisKompilacji() { return this.czasyKomp.filter(w => w.s == null || w.zle || w.s >= .1).map(w => `${w.nazwa} ${w.s == null ? 'trwa' : w.s.toFixed(1).replace('.', ',') + ' s'}${w.zle ? ' (błąd)' : ''}`).join(', ') || '—'; }
+  // jeden mały program kroków: kompilacja i pierwsze użycie, oba czasy w raporcie
+  czesc(n) {
+    return this.kr.przygotuj(n, naz => { const t0 = performance.now(), wpis = {nazwa: naz, s: null, od: t0}; this.czasyKomp.push(wpis); this.kompiluje++;
+      return (uz, blad) => { this.kompiluje--; wpis.s = (performance.now() - t0) / 1000; wpis.uz = uz; if (blad) { wpis.zle = true; this.shaderBlad = String(blad.message ?? blad); } }; });
+  }
+  opisKompilacji() { return this.czasyKomp.filter(w => w.s == null || w.zle || w.s >= .1).map(w => `${w.nazwa} ${w.s == null ? 'trwa' : w.s.toFixed(1).replace('.', ',') + ' s'}${w.uz >= .1 ? ` (użycie ${w.uz.toFixed(1).replace('.', ',')} s)` : ''}${w.zle ? ' (błąd)' : ''}`).join(', ') || '—'; }
   kompiluj(m, nazwa, limitMs) {
     if (this.gl.isContextLost()) return Promise.reject(new Error(`Utracono kontekst WebGL przed kompilacją (${nazwa}).`));
     const sprawdzProgram = () => {
@@ -368,7 +380,9 @@ export class Silnik {
   // Przeglądarka nie podaje, ile kompilacji już za nią, więc prawdziwy postęp w trakcie kroku mają tylko pobierane pliki.
   kroki(idx) {
     const L = [], prog = j => { for (const k of ['trace', 'plan']) { let w = null; for (const x of this.czasyKomp) if (x.nazwa === `${k}(${j % 3},${j > 2 ? 1 : 0})`) w = x; if (w?.zle) w = null; L.push({k, idx: j, stan: this.programy[j] || w?.s != null ? 2 : w ? 1 : 0, od: w?.od ?? 0, s: w?.s ?? 0}); } };
-    if (idx % 3 === 1) { const p = this.pobrane; L.push({k: 'pliki', idx: 1, stan: this.programy[1] || p.gotowe ? 2 : p.od ? 1 : 0, od: p.od, s: 0, mam: p.mam, razem: p.razem}); prog(1); } if (idx !== 1) prog(idx);
+    // małe kroki: tu postęp jest prawdziwy, bo widać, ile części już gotowych
+    const drobne = j => { const N = czesci(j).filter(n => !czesci(0).includes(n) && !(j > 3 && this.programy[j - 3] && czesci(j - 3).includes(n))), L1 = this.czasyKomp.filter(w => N.includes(w.nazwa) && !w.zle); L.push({k: 'czesci', idx: j, stan: this.programy[j] ? 2 : L1.length ? 1 : 0, od: L1[0]?.od ?? 0, s: 0, mam: this.kr.gotowe(N), razem: N.length}); };
+    if (idx % 3 === 1) { const p = this.pobrane; L.push({k: 'pliki', idx: 1, stan: this.programy[1] || p.gotowe ? 2 : p.od ? 1 : 0, od: p.od, s: 0, mam: p.mam, razem: p.razem}); (this.kr ? drobne : prog)(1); } if (idx !== 1) (this.kr ? drobne : prog)(idx);
     L.push({k: 'obraz', idx, stan: this.sprawdzone.has(idx) ? 2 : this.programy[idx] ? 1 : 0, od: this.gotowyOd[idx] ?? 0, s: 0}); return L;
   }
   // wariant programu dla (wn: 0=studio, 1=odsłuch, 2=salon; zw: 0=ukryta, 1=odsłonięta zwrotnica w podstawie) — ładowany leniwie przy pierwszym wyborze.
@@ -379,11 +393,16 @@ export class Silnik {
     if (this.programy[idx]) return this.programy[idx];
     this.wProg ??= {};
     return this.wProg[idx] ??= (async () => {
-      const przed = this.kolejka; let koniec; const moja = this.kolejka = new Promise(r => { koniec = r; });
+      const przed = this.kr ? null : this.kolejka; let koniec;   // małe programy mają własny limit czterech naraz
+      const moja = this.kolejka = new Promise(r => { koniec = r; });
       try {
       if (przed) { await przed; if (!this.chciany(idx)) throw Object.assign(new Error('Wariant już niepotrzebny.'), {pominiety: true}); }
-      this.zacznijWariant(idx); this.wToku = idx; if (this.wprost) await new Promise(r => setTimeout(r, 120));   // Safari kompiluje w wątku strony, więc pasek postępu musi się narysować wcześniej
+      this.zacznijWariant(idx); if (!this.kr) this.wToku = idx; if (this.wprost) await new Promise(r => setTimeout(r, 120));   // Safari kompiluje w wątku strony, więc pasek postępu musi się narysować wcześniej
       const [a, b] = this.programy[0];
+      if (this.kr) {
+        const t0 = performance.now(), wspolna = {kroki: {wn, zw}, blendAlpha: 1, stencilWrite: false}; await Promise.all(czesci(idx).map(n => this.czesc(n))); this.naCzas?.(`czesci(${wn},${zw})`, (performance.now() - t0) / 1000);
+        this.programy[idx] = [{...wspolna, uniforms: a.uniforms}, {...wspolna, uniforms: b.uniforms, plan: true}]; this.gotowyOd[idx] = performance.now(); this.pomin = Math.max(this.pomin, 5); return this.programy[idx];
+      }
       const T = this.M(trace(wn, zw, this.lekki), {}, {blending: a.blending, blendSrc: a.blendSrc, blendDst: a.blendDst, blendEquation: a.blendEquation, transparent: true});
       const G = this.M(plan(wn, zw), {});
       T.uniforms = a.uniforms; G.uniforms = b.uniforms;
@@ -629,7 +648,7 @@ export class Silnik {
     u.uJs.value = 1; u.uJl.value.set(0, 0); u.uBezEm.value = false; u.uFocus.value = Math.max(150, odl - 110); u.uLens.value = 2.85 * Math.min(1, odl / KADR.odl) ** 1.3; u.uRot.value.set(Math.cos(v.obrot), Math.sin(v.obrot)); u.uRes.value.set(w, h);
     const kraw = asp * TAN * 4150; u.uLewa.value = V(-kraw - 110, -kraw + 590, this.lewa);
   }
-  rys(m, rt) { this.plat.material = m; this.r.setRenderTarget(rt); this.r.render(this.scena, this.orto); }
+  rys(m, rt) { if (m.kroki) return this.kr.rysuj(m, rt); this.plat.material = m; this.r.setRenderTarget(rt); this.r.render(this.scena, this.orto); }
   // dokłada próbki do pasa wierszy y0..y1; koniec pracy karty i jej czas mierzy zlec()
   // B: liczba pełnych przebiegów przed tym (partii próbek, potrzebna do wariancji); y0 = 0 to początek przebiegu, wtedy ocena zbieżności całego kadru
   rysujProbki(z, start, spp, waga, y0, y1, B = 0) {
@@ -707,7 +726,7 @@ export class Silnik {
     this.r.setClearColor(0, 0);
     this.r.setRenderTarget(z.acc); gl.disable(gl.SCISSOR_TEST); this.r.clear(true, true, true);
     z.adapt = this.uAdaptive === 1 && !!z.stat; z.tylkoStat = false;
-    if (z.stat) { this.r.setRenderTarget(z.stat); gl.disable(gl.SCISSOR_TEST); this.r.clear(true, true, true); }
+    if (z.stat) { this.r.setRenderTarget(z.stat); gl.disable(gl.SCISSOR_TEST); this.r.clear(true, true, true); this.kr?.czyscMaske(z.acc); }
   }
   // ---------- próbkowanie adaptacyjne (K06)
   adaptuje(z) { return !!z.adapt && !!z.stat; }
@@ -721,7 +740,7 @@ export class Silnik {
     const ocena = !z.tylkoStat && oceniaj(start, B), m = ocena ? this.mAp : this.mAj, A = m.uniforms; A.tAcc.value = z.acc.textures[3];
     if (ocena) { A.tStat.value = z.stat.texture; A.uB.value = B; A.uN.value = start; A.uOcen.value = true; }
     this.pas(z.jas, r, z); this.rys(m, z.jas);
-    if (ocena) { this.mAz.uniforms.tPrev.value = z.jas.texture; for (const rt of [z.acc, z.stat]) { this.pas(rt, r, z); this.rys(this.mAz, rt); } }
+    if (ocena) { this.mAz.uniforms.tPrev.value = z.jas.texture; for (const rt of [z.acc, z.stat]) { this.pas(rt, r, z); this.rys(this.mAz, rt); } this.kr?.znacz(z.acc, z.jas.texture, r); }
   }
   // po przebiegu: jasność nowej partii z różnicy średnich, M2 i cnt (mieszanie addytywne w stat, szablon stat pomija zbiegłe)
   dolicz(z, start, spp, r) { const S = this.mAs.uniforms; S.tAcc.value = z.acc.textures[3]; S.tPrev.value = z.jas.texture; S.uN.value = start; S.uW.value = spp; this.pas(z.stat, r, z); try { this.rys(this.mAs, z.stat); } finally { this.r.state.buffers.stencil.setMask(0xff); } }
@@ -729,7 +748,7 @@ export class Silnik {
   czyscAdapt(z, r) {
     const st = this.r.state.buffers.stencil; this.r.state.buffers.color.setMask(true); st.setTest(false); st.setMask(0xff); st.setClear(0);
     this.r.setClearColor(0, 0); this.pas(z.stat, r, z); this.r.setRenderTarget(z.stat); this.r.clear(true, false, true);
-    this.pas(z.acc, r, z); this.r.setRenderTarget(z.acc); this.r.clear(false, false, true);
+    this.pas(z.acc, r, z); this.r.setRenderTarget(z.acc); this.r.clear(false, false, true); this.kr?.czyscMaske(z.acc, r);
   }
   // przełącznik uAdaptive (test, ?diag=1): od razu nowe zdjęcie, bo zmiana w połowie zdjęcia pomieszałaby wagi próbek
   ustawAdaptacje(v) { this.uAdaptive = v && this.zestawy.still.stat ? 1 : 0; this.klucz = null; this.zestawy.still.grupy = null; if (this.chce) this.ustaw(this.chce); }

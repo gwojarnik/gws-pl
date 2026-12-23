@@ -168,9 +168,9 @@ function powiedzCiezkie() {
 const KLUCZ_CZ = 'gws-czas-widokow', WIELKOSC = [18, 55.7, 27.4, 25.8, 44.6, 35.1], CO_WCZYTUJE = ['', 'pokój odsłuchowy', 'salon', 'zwrotnicę w podstawie', 'pokój odsłuchowy ze zwrotnicą', 'salon ze zwrotnicą'], POKAZ_WCZ = 400;
 let czasyW = {}; try { const c = JSON.parse(localStorage.getItem(KLUCZ_CZ)); if (c && typeof c === 'object') czasyW = c; } catch {}
 // Zapisujemy tylko kroki od 1 s w górę: krótszy znaczy, że program był w pamięci przeglądarki, a za tydzień może go tam nie być.
-function zapamietajCzas(nazwa, s) { const m = /^(trace|plan)\((\d),(\d)\)$/.exec(nazwa), k = m && m[1] + (+m[2] + 3 * m[3]); if (!k || !(s >= 1) || czasyW[k] === (s = +s.toFixed(1))) return; czasyW[k] = s; try { localStorage.setItem(KLUCZ_CZ, JSON.stringify(czasyW)); } catch {} }
+function zapamietajCzas(nazwa, s) { const m = /^(trace|plan|czesci)\((\d),(\d)\)$/.exec(nazwa), k = m && m[1] + (+m[2] + 3 * m[3]); if (!k || !(s >= 1) || czasyW[k] === (s = +s.toFixed(1))) return; czasyW[k] = s; try { localStorage.setItem(KLUCZ_CZ, JSON.stringify(czasyW)); } catch {} }
 function szacuj(k, i) {   // ile sekund potrwa krok
-  if (k === 'pliki') return 2; if (czasyW[k + i] > 0) return czasyW[k + i]; if (k === 'obraz') return 1.5;
+  if (k === 'pliki') return 2; if (czasyW[k + i] > 0) return czasyW[k + i]; if (k === 'obraz') return 1.5; if (k === 'czesci') return 5;
   const zn = WIELKOSC.map((w, j) => czasyW['trace' + j] / w).filter(x => x > 0), baza = aktywnySilnik?.czasyKomp.find(w => w.nazwa === 'trace(0)' && w.s >= 1); if (baza) zn.push(baza.s / WIELKOSC[0]);
   return Math.max(1, WIELKOSC[i] * (zn.length ? zn.reduce((a, b) => a + b) / zn.length : .25)) * (k === 'plan' ? .35 : 1);
 }
@@ -178,7 +178,7 @@ const poCzasie = x => x < .8 ? x : .8 + .17 * (1 - Math.exp((.8 - x) / .6));   /
 function opisKroku(q) {
   const mb = x => (x / 1e6).toFixed(1).replace('.', ',');
   return q.k === 'kolejka' ? `kończę poprzedni widok (${NAZWY_W[q.idx]})` : q.k === 'pliki' ? `pobieram wyposażenie pokoju${q.mam ? `, ${mb(Math.min(q.mam, q.razem))} z ${mb(q.razem)} MB` : ''}`
-    : q.k === 'trace' ? `przygotowuję grafikę ${['studia', 'pokoju', 'salonu', 'zwrotnicy', 'zwrotnicy', 'salonu ze zwrotnicą'][q.idx]}` : q.k === 'plan' ? 'przygotowuję mapę części kolumny' : 'liczę pierwszy obraz';
+    : q.k === 'trace' ? `przygotowuję grafikę ${['studia', 'pokoju', 'salonu', 'zwrotnicy', 'zwrotnicy', 'salonu ze zwrotnicą'][q.idx]}` : q.k === 'czesci' ? `przygotowuję grafikę ${['studia', 'pokoju', 'salonu', 'zwrotnicy', 'zwrotnicy', 'salonu ze zwrotnicą'][q.idx]}${q.razem > 1 ? ` (część ${Math.min(q.mam + 1, q.razem)} z ${q.razem})` : ''}` : q.k === 'plan' ? 'przygotowuję mapę części kolumny' : 'liczę pierwszy obraz';
 }
 // Postęp całości: {p: 0..1, n, z, opis, koniec}. sesja.bez: kroki gotowe, zanim klient poprosił o widok; nie liczą się do paska.
 function stanWczytywania(sesja) {
@@ -186,7 +186,7 @@ function stanWczytywania(sesja) {
   if (sesja.czeka === undefined) { const j = s.wToku, moj = j == null || K.some(q => q.idx === j); sesja.czeka = moj ? null : {k: 'kolejka', idx: j, od: t, est: Math.max(2, ...s.kroki(j).filter(q => q.stan === 1).map(q => szacuj(q.k, j) - (t - q.od) / 1000))}; }
   if (sesja.czeka) L.unshift({...sesja.czeka, stan: s.wToku === sesja.czeka.idx ? 1 : 2});
   let suma = 0, mam = 0, ter = null; L.forEach((q, n) => { const est = q.est ?? szacuj(q.k, q.idx); suma += est;
-    mam += est * (q.stan === 2 ? 1 : q.stan === 1 ? q.k === 'pliki' ? Math.min(.98, q.mam / q.razem || 0) : poCzasie((t - q.od) / 1000 / est) : 0); if (!ter && q.stan < 2) ter = [q, n + 1]; });
+    mam += est * (q.stan === 2 ? 1 : q.stan === 1 ? q.k === 'pliki' ? Math.min(.98, q.mam / q.razem || 0) : q.k === 'czesci' ? Math.min(.98, (q.mam + poCzasie((t - q.od) / 1000 / est) * .9) / (q.razem + .9)) : poCzasie((t - q.od) / 1000 / est) : 0); if (!ter && q.stan < 2) ter = [q, n + 1]; });
   return {p: suma ? mam / suma : 1, n: ter?.[1] ?? L.length, z: L.length, opis: ter ? opisKroku(ter[0]) : 'gotowe', koniec: !ter};
 }
 const wK = document.createElement('div'); wK.id = 'wczyt'; wK.innerHTML = '<p><strong></strong><span aria-hidden="true"></span></p><i role="progressbar" aria-valuemin="0" aria-valuemax="100"><b></b></i><p><span role="status"></span><span aria-hidden="true"></span></p><small></small>'; $('toast').before(wK);
@@ -473,7 +473,7 @@ function blad(e, etap = etapStart) {
     `contextLost: ${takNie(k.contextLost)} | gl.getError: ${k.glErr ?? '—'}`,
     ...(aktywnySilnik ? [`Od otwarcia: ${Math.round(performance.now() / 60000)} min | pomiar: ${aktywnySilnik.fence ? 'znaczniki' : 'odczyt piksela'} | przerwy: ${aktywnySilnik.przerwy.join(', ') || 'brak'}`] : []),
     `Programy odrzucone: ${ciezkie.zle.map(i => NAZWY_W[i]).join(', ') || 'brak'} | sprawdzone: ${ciezkie.dobre.map(i => NAZWY_W[i]).join(', ') || 'brak'}`,
-    ...(aktywnySilnik ? [`Kompilacje: ${aktywnySilnik.opisKompilacji()}`] : []),
+    ...(aktywnySilnik ? [`Śledzenie: ${aktywnySilnik.kr ? 'małe kroki' : 'jeden program'} | Kompilacje: ${aktywnySilnik.opisKompilacji()}`] : []),
     `Procesor: ${cpu || '—'}, przeglądarka działa jako ${kodCpu()} | ${document.querySelector('.wersja')?.textContent ?? ''}`,
     `Przeglądarka: ${navigator.userAgent}`,
     `Adres: ${location.href}`,
@@ -514,7 +514,7 @@ function blad(e, etap = etapStart) {
   od.onclick = () => { if (padly.length) location.replace(urlZParam({adaptacja: null, polowka: null})); else location.reload(); };   // te dwa tryby nie pomagają na kompilację, tylko pogarszają obraz
   box.hidden = false;
   if (wPracy) {
-    od.id = 'odswiez'; od.className = 'gl'; kop.className = ''; ak.append(od, kop, ...(padly.length ? [] : [bAd, b16]));
+    od.id = 'odswiez'; od.className = 'gl'; kop.className = ''; ak.append(od, kop, ...(padly.length || aktywnySilnik?.kr ? [] : [bAd, b16]));
     const st = mk('p', '', ''); st.id = 'kartaStan'; st.setAttribute('role', 'status'); box.replaceChildren(ak, st, h1, pre); od.focus();
   } else { ak.append(kop, bAd, b16, od); box.replaceChildren(h1, pre, h2, ul, ak); }
 }
@@ -590,7 +590,7 @@ function diag() {
       ['MAX_TEXTURE_SIZE', k.maxTex], ['MAX_TEXTURE_IMAGE_UNITS', k.maxJedn, k.maxJedn < 16 ? '#8a6d00' : ''], ['DPR', devicePixelRatio], ['rozmiar bufora', `${s.W} × ${s.H} (${liczba(s.W * s.H / 1e6)} Mpx)`],
       ...(k.shaderBlad ? [['shaderBlad', k.shaderBlad, '#b3261e']] : []),
       ['profil', `${s.jakosc === 'wysoka' ? 'wysoka jakość' : 'auto'}, limit ${liczba(s.limit() / 1e6)} Mpx`], ['poziom / sufit', `${s.poziom} / ${s.sufit}`], ['FPS w ruchu', fps],
-      ['zmiany poziomu', s.dziennik.join(', ') || '—'], ['kompilacje', s.opisKompilacji()], ['procesor', `${cpu || '—'}, ${kodCpu()}`], ['pomiar ruchu', s.fence ? 'gl.fenceSync' : 'odczyt piksela co 4 klatki'], ['praca teraz', klatkaId ? 'liczę obraz' : 'odpoczywam (obraz gotowy, karta bez pracy)'], ['przerwy', s.przerwy.join(', ') || 'brak'], ['odświeżanie ekranu (szac.)', `ok. ${Math.round(1000 / s.okres)} Hz`],
+      ['zmiany poziomu', s.dziennik.join(', ') || '—'], ['kompilacje', s.opisKompilacji()], ['procesor', `${cpu || '—'}, ${kodCpu()}`], ['śledzenie światła', s.kr ? 'w małych krokach (Direct3D)' : 'jednym programem'], ['pomiar ruchu', s.fence ? 'gl.fenceSync' : 'odczyt piksela co 4 klatki'], ['praca teraz', klatkaId ? 'liczę obraz' : 'odpoczywam (obraz gotowy, karta bez pracy)'], ['przerwy', s.przerwy.join(', ') || 'brak'], ['odświeżanie ekranu (szac.)', `ok. ${Math.round(1000 / s.okres)} Hz`],
       ['32 próbki', c ? `${liczba(c.ms / 1000)} s (${WNETRZA[c.tlo] ?? c.tlo}, ${liczba(c.px / 1e6)} Mpx)` : '— (czekam na zdjęcie)'], ['wnętrze', WNETRZA[s.s.tlo]],
       ['domknięcie tła (2. bufor)', s.domkBlad ? `wyłączone: ${s.domkBlad}` : !s.domkWl ? 'wyłączone' : s.domk ? 'liczy się w tle' : s.ostatnieDomk ? `włączone, ostatnio ${s.ostatnieDomk.rodzaj}: ${s.ostatnieDomk.n} próbek w ${liczba(s.ostatnieDomk.ms / 1000)} s (${s.ostatnieDomk.klatki} klatek)` : 'włączone', s.domkBlad ? '#8a6d00' : ''],
       ['próbkowanie adaptacyjne', s.adaptBlad ? `wyłączone (uAdaptive = 0): ${s.adaptBlad}` : !s.uAdaptive ? 'wyłączone (uAdaptive = 0)' : s.ostatniaAdapt?.wl ? `włączone (RGBA32F), ostatnie pełne zdjęcie ${liczba(s.ostatniaAdapt.ms / 1000)} s` : 'włączone (RGBA32F)', s.adaptBlad ? '#8a6d00' : ''], ['przeglądarka', navigator.userAgent]];

@@ -76,7 +76,7 @@ function wciecia(odRazu) {
 { const cz = setInterval(() => { if (window.silnik) { clearInterval(cz); wciecia(true); odswiez(); } }, 50); }
 
 // ---------- części wspólne
-const WERSJA = '22.12.2026, 17:43';   // odcisk 8578e9be0f96; wpisuje narzedzia/oznacz_wersje.py, nie zmieniać ręcznie
+const WERSJA = '22.12.2026, 19:40';   // odcisk 703dfbb6dd4b; wpisuje narzedzia/oznacz_wersje.py, nie zmieniać ręcznie
 const glowa = (t = `<h1>Gemstone Destinatio</h1><small class="wersja" style="display:block;margin-top:3px;font-size:11px;line-height:1.2;font-weight:400;color:var(--mut);white-space:nowrap">wersja ${WERSJA}</small>`) => `<div class="gl"><div style="flex:1">${t}</div><button class="zwin"></button></div>`;
 // Ostatni wiersz stopki: „?” rozwija opis obsługi (#info) nad sobą, a „Tryb konstruktora” (D04, K07) to mały przycisk obok.
 // Konstruktor włącza też ukryty gest: 5× kliknięcie tytułu; ?konstruktor=1 obsługuje app.js. Zwraca: zmianę napisu po zmianie trybu i chowanie opisu.
