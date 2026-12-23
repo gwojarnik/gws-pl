@@ -6,9 +6,9 @@
 <title>/*TYTUL*/</title>
 <meta name="description" content="/*OPIS*/">
 <link rel="canonical" href="https://gws.pl//*PLIK*/">
-<meta name="theme-color" content="#0b1638">
+<meta name="theme-color" content="#060f23">
 /*IKONA*/
-<script>/* wybrana wersja kolorystyczna i język przed pierwszym narysowaniem strony */(function (d) { try { var s = localStorage, p = new URLSearchParams(location.search), t = p.get('theme'); if (t === 'light' || (!t && s.getItem('gws-motyw') === 'jasna')) d.setAttribute('data-motyw', 'jasna'); if ((p.get('lang') || s.getItem('gws-lang')) === 'en') d.lang = 'en'; } catch (e) { /* zostają ustawienia domyślne */ } })(document.documentElement);</script>
+<script>(function (d) { try { var s = localStorage, p = new URLSearchParams(location.search), t = p.get('theme'); if (t === 'light' || (!t && s.getItem('gws-motyw') === 'jasna')) d.setAttribute('data-motyw', 'jasna'); if ((p.get('lang') || s.getItem('gws-lang')) === 'en') d.lang = 'en'; } catch (e) {} })(document.documentElement);</script>
 <style>/*STYL*/</style>
 <noscript><style>.narz{display:none!important}</style></noscript>
 </head>
@@ -16,18 +16,37 @@
 <!--STRONA-->
 <script>
 (function (d) {
-  var T = /*TYTULY*/, zapisz = function (k, v) { try { localStorage.setItem(k, v); } catch (e) { /* bez zapisu też działa */ } }, gm = document.querySelector('.motyw'), jez = document.querySelectorAll('[data-j]');
+  var T = /*TYTULY*/;
+  var zapisz = function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} };
+  var gm = document.querySelector('.motyw');
+  var jez = document.querySelectorAll('[data-j]');
   function odswiez() {
-    var en = d.lang === 'en', c = d.dataset.motyw === 'ciemna', e = en ? (c ? 'Switch to light version' : 'Switch to dark version') : (c ? 'Włącz jasną wersję' : 'Włącz ciemną wersję');
-    document.title = 'gws.pl: ' + T[en ? 1 : 0]; gm.title = e; gm.setAttribute('aria-label', e); document.querySelector('meta[name=theme-color]').content = c ? '#0b1638' : '#f7f1e6';
+    var en = d.lang === 'en';
+    var c = d.dataset.motyw === 'ciemna';
+    var e = en ? (c ? 'Switch to light version' : 'Switch to dark version') : (c ? 'Włącz jasną wersję' : 'Włącz ciemną wersję');
+    document.title = 'gws.pl: ' + T[en ? 1 : 0];
+    if (gm) { gm.title = e; gm.setAttribute('aria-label', e); }
+    var tc = document.querySelector('meta[name=theme-color]');
+    if (tc) tc.content = c ? '#060f23' : '#f3ece0';
     jez.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.j === d.lang)); });
   }
-  jez.forEach(function (b) { b.addEventListener('click', function () {
-    // po zmianie języka zostaje się przy tej samej części dokumentu
-    var cz = [].slice.call(document.querySelectorAll('article[data-l="' + d.lang + '"] section')).filter(function (s) { return s.getBoundingClientRect().top < 140; }).pop();
-    d.lang = b.dataset.j; zapisz('gws-lang', d.lang); odswiez(); if (cz) document.getElementById(d.lang + '-' + cz.id.split('-')[1]).scrollIntoView();
-  }); });
-  gm.addEventListener('click', function () { d.dataset.motyw = d.dataset.motyw === 'ciemna' ? 'jasna' : 'ciemna'; zapisz('gws-motyw', d.dataset.motyw); odswiez(); });
+  jez.forEach(function (b) {
+    b.addEventListener('click', function () {
+      var cz = [].slice.call(document.querySelectorAll('article[data-l="' + d.lang + '"] section')).filter(function (s) { return s.getBoundingClientRect().top < 140; }).pop();
+      d.lang = b.dataset.j;
+      zapisz('gws-lang', d.lang);
+      odswiez();
+      if (cz) {
+        var cel = document.getElementById(d.lang + '-' + cz.id.split('-')[1]);
+        if (cel) cel.scrollIntoView();
+      }
+    });
+  });
+  if (gm) gm.addEventListener('click', function () {
+    d.dataset.motyw = d.dataset.motyw === 'ciemna' ? 'jasna' : 'ciemna';
+    zapisz('gws-motyw', d.dataset.motyw);
+    odswiez();
+  });
   odswiez();
 })(document.documentElement);
 </script>

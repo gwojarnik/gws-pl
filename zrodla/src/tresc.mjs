@@ -1,15 +1,62 @@
-// Jedno źródło treści. Każdy tekst to para [polski, angielski]. Angielski z gws.pl, reszta przetłumaczona do tej próby.
+// Jedno źródło treści. Każdy tekst to para [polski, angielski].
 export const TYTUL = ['gws.pl: Grzegorz Wojarnik, doradztwo i praktyka AI', 'gws.pl: Grzegorz Wojarnik, AI advisory and practice'];
 export const MENU = [['#rozwiazanie', ['Rozwiązanie', 'Solution']], ['#wspolpraca', ['Współpraca', 'Working together']], ['#doradztwo', ['Doradztwo', 'Advisory']], ['#kontakt', ['Kontakt', 'Contact']]];
 export const UI = {
-  menu: ['Menu', 'Menu'], muzyka: ['Muzyka', 'Music'], muzykaOp: ['Muzyka: harfa', 'Music: harp'], jezyk: ['Język', 'Language'], jasna: ['Włącz jasną wersję', 'Switch to light version'], ciemna: ['Włącz ciemną wersję', 'Switch to dark version'],
-  h1: ['AI pod kontrolą', 'AI under control'], pod: ['Użyteczna AI dla przedsiębiorstw i organizacji. Przyspiesza analizy i wychwytuje braki, a decyzję podejmuje człowiek.', 'Useful AI for companies and organizations. It speeds up analysis and catches gaps, while people make the decision.'],
-  dobor: ['Każda odpowiedź przestraja część strun', 'Each answer retunes some of the strings'], doborEt: ['Dobór rozwiązania', 'Find your solution'], dalej: ['Dalej', 'Next'], doSzkicu: ['Dalej, do szkicu', 'Next, to the outline'],
-  gotowe: ['Tak brzmi Państwa rozwiązanie', 'This is how your solution sounds'], kopiuj: ['Skopiuj szkic', 'Copy the outline'], skopiowano: ['Skopiowano', 'Copied'], wklej: ['i wklej do wiadomości na email', 'and paste it into a message to'],
-  zmien: ['Zmień odpowiedzi', 'Change answers'], albo: ['albo', 'or'], reset: ['zacznij od nowa', 'start over'], uw: ['Szkic istnieje tylko w tej karcie, nic nie zostało wysłane.', 'The outline exists only in this tab. Nothing has been sent.'],
-  proba: ['Od rozmowy do wdrożenia', 'From first call to deployment'], probaPod: [['Próba', 'A trial'], ['na prawdziwym zadaniu, zanim zapadnie decyzja o wdrożeniu.', 'on a real task, before any decision to deploy.']], probaUw: ['Nie zastępuje opinii prawnej, audytu finansowego ani decyzji organu spółki.', 'It does not replace legal advice, a financial audit or a decision by the company\u2019s governing body.'],
-  stol: ['Widać, na czym stoi każda rekomendacja.', 'You can see what every recommendation rests on.'], doradztwo: ['Doradztwo', 'Advisory'], doradztwoPod: ['Pięć obszarów doradczych i sześć form pracy z AI.', 'Five advisory areas and six AI practices.'], strat: ['Doradztwo strategiczne', 'Strategic advisory'], prakt: ['Praktyka AI', 'AI practice'],
-  nowaKarta: ['Otwiera się w nowej karcie', 'Opens in a new tab'], dlaKogo: ['Dla kogo', 'For'], forma: ['Forma', 'Format'], dodatkowe: ['Obszary dodatkowe', 'Other areas'], pytania: ['Pytania, które warto zadać przed rozmową', 'Questions worth asking before we talk'],
+  menu: ['Menu', 'Menu'],
+  przejdzDoSzkicu: ['Przejdź do szkicu', 'Skip to the outline'],
+  autor: ['Grzegorz Wojarnik', 'Grzegorz Wojarnik'],
+  szkicEtyk: ['Szkic rozwiązania', 'Solution outline'],
+  bezOplat: ['Rozmowa i próba są bez opłat.', 'The first call and trial are free of charge.'],
+  skrotKoszt: ['Ile to kosztuje?', 'What does it cost?'],
+  skrotDane: ['Czy nasze dane muszą opuścić firmę?', 'Does our data have to leave the company?'],
+  muzyka: ['Harfa', 'Harp'],
+  muzykaOp: ['Włącz harfę (syntetyczny dźwięk w przeglądarce)', 'Play harp (synthesized in browser)'],
+  muzykaStop: ['Wyłącz harfę', 'Stop harp'],
+  jezyk: ['Język', 'Language'],
+  jasna: ['Włącz jasną wersję', 'Switch to light version'],
+  ciemna: ['Włącz ciemną wersję', 'Switch to dark version'],
+  h1: ['AI pod kontrolą', 'AI under control'],
+  h1L1: ['AI pod', 'AI under'],
+  h1L2: ['kontrolą', 'control'],
+  pod: ['Użyteczna AI dla przedsiębiorstw i organizacji. Przyspiesza analizy i wychwytuje braki, a decyzję podejmuje człowiek.', 'Useful AI for companies and organizations. It speeds up analysis and catches gaps, while people make the decision.'],
+  dobor: ['Każda odpowiedź przestraja część strun', 'Each answer retunes some of the strings'],
+  doborEt: ['Szkic rozwiązania', 'Solution outline'],
+  dalej: ['Dalej', 'Next'],
+  doSzkicu: ['Dalej, do szkicu', 'Next, to the outline'],
+  wstecz: ['Wstecz', 'Back'],
+  krok: ['Krok', 'Step'],
+  z: ['z', 'of'],
+  gotowe: ['Tak brzmi Państwa rozwiązanie', 'This is how your solution sounds'],
+  podgladWiadomosci: ['Podgląd wiadomości przed przejściem do poczty', 'Message preview before opening email'],
+  adresat: ['Adresat', 'Recipient'],
+  temat: ['Temat', 'Subject'],
+  tematSzkicu: ['Szkic rozwiązania z gws.pl', 'Solution outline from gws.pl'],
+  otworzMail: ['Otwórz wiadomość ze szkicem', 'Open email with the outline'],
+  kopiuj: ['Skopiuj szkic', 'Copy the outline'],
+  skopiowano: ['Skopiowano', 'Copied'],
+  kopiujBlad: ['Nie udało się skopiować automatycznie. Zaznacz tekst powyżej i skopiuj ręcznie (Ctrl+C lub Cmd+C).', 'Could not copy automatically. Select the text above and copy it manually (Ctrl+C or Cmd+C).'],
+  wklej: ['lub skopiuj i wklej do wiadomości na', 'or copy and paste into a message to'],
+  zmien: ['Zmień odpowiedzi', 'Change answers'],
+  albo: ['albo', 'or'],
+  reset: ['zacznij od nowa', 'start over'],
+  uw: ['Szkic istnieje tylko w tej karcie, nic nie zostało wysłane.', 'The outline exists only in this tab. Nothing has been sent.'],
+  podsumZakres: ['Zakres', 'Scope'],
+  podsumDane: ['Dane', 'Data'],
+  podsumWaga: ['Waga', 'Stakes'],
+  podsumSkala: ['Skala', 'Scale'],
+  proba: ['Od rozmowy do wdrożenia', 'From first call to deployment'],
+  probaPod: [['Próba', 'A trial'], ['na prawdziwym zadaniu, zanim zapadnie decyzja o wdrożeniu.', 'on a real task, before any decision to deploy.']],
+  probaUw: ['Nie zastępuje opinii prawnej, audytu finansowego ani decyzji organu spółki.', 'It does not replace legal advice, a financial audit or a decision by the company\u2019s governing body.'],
+  stol: ['Widać, na czym stoi każda rekomendacja.', 'You can see what every recommendation rests on.'],
+  doradztwo: ['Doradztwo', 'Advisory'],
+  doradztwoPod: ['Pięć obszarów doradczych i sześć form pracy z AI.', 'Five advisory areas and six AI practices.'],
+  strat: ['Doradztwo strategiczne', 'Strategic advisory'],
+  prakt: ['Praktyka AI', 'AI practice'],
+  nowaKarta: ['Otwiera się w nowej karcie', 'Opens in a new tab'],
+  dlaKogo: ['Dla kogo', 'For'],
+  forma: ['Forma', 'Format'],
+  dodatkowe: ['Obszary dodatkowe', 'Other areas'],
+  pytania: ['Pytania, które warto zadać przed rozmową', 'Questions worth asking before we talk'],
 };
 export const PYTANIA = [
   { id: 'obszary', typ: 'checkbox', q: ['Jaki problem rozwiązujemy?', 'What problem are we solving?'], opcje: [
@@ -37,9 +84,11 @@ export const SZKIC = {
   dane: [['Próba na przekazanych materiałach, bez integracji z systemami.', 'A trial on the materials you provide, without system integration.'], ['Konektory z dostępem ograniczonym do wskazanych źródeł i operacji.', 'Connectors limited to the sources and operations you name.'], ['Rozwiązanie działające w Państwa infrastrukturze, z danymi pozostającymi na miejscu.', 'A solution running in your own infrastructure, with data staying in place.']],
   waga: [['Uporządkowane źródła i warianty, z zaznaczeniem, czego nie wiadomo.', 'Organized sources and options, with the unknowns marked.'], ['Analiza wariantów i ryzyk, w której fakty są oddzielone od założeń.', 'An analysis of options and risks that keeps facts apart from assumptions.'], ['Dossier dowodowe: każde ważne twierdzenie ma podstawę, którą można sprawdzić, a materiał zatwierdza ekspert.', 'An evidence file: every key statement has a basis you can check, and an expert approves the material.']],
   skala: [['Jedno stanowisko pracy i prosta zasada: zatwierdza właściciel.', 'One workstation and a simple rule: the owner approves.'], ['Wspólny standard dla kilku działów, z uzgodnionymi definicjami i rolami.', 'A shared standard for several departments, with agreed definitions and roles.'], ['Uprawnienia i źródła rozdzielone między spółki lub departamenty, z pełnym śladem pracy.', 'Permissions and sources separated between companies or departments, with a full work trail.']],
-  jeden: ['Na próbę wystarczy jedno zadanie z tego obszaru.', 'One task from this area is enough for the trial.'], kilka: ['Na próbę proponuję jeden obszar: {x}, bo wybrali go Państwo jako pierwszy.', 'For the trial I suggest one area: {x}, since you picked it first.'],
+  jeden: ['Na próbę wystarczy jedno zadanie z tego obszaru.', 'One task from this area is enough for the trial.'],
+  kilka: ['Na próbę proponuję jeden obszar: {x}, bo wybrali go Państwo jako pierwszy.', 'For the trial I suggest one area: {x}, since you picked it first.'],
   rozmowa: ['Do rozmowy przydadzą się krótki opis zadania, przykładowe dokumenty i kryteria oceny. Rozmowa i próba są bez opłat.', 'For our call, a short task description, sample documents and evaluation criteria will help. The call and the trial are free of charge.'],
-  naglowek: ['Szkic rozwiązania z gws.pl', 'Solution outline from gws.pl'], opis: ['Krótki opis zadania: ', 'Short task description: '],
+  naglowek: ['Szkic rozwiązania z gws.pl', 'Solution outline from gws.pl'],
+  opis: ['Krótki opis zadania: ', 'Short task description: '],
 };
 export const PROBA = [
   [['Przekazują Państwo problem', 'You bring the problem'], ['Po krótkiej rozmowie wstępnej: jedno realne zadanie, decyzję albo zestaw dokumentów.', 'After a short first call: one real task, decision or set of documents.']],
@@ -48,8 +97,6 @@ export const PROBA = [
   [['Pokazuję wynik', 'I show the result'], ['Razem z podstawami i ograniczeniami.', 'Together with its basis and limitations.']],
   [['Decydują Państwo', 'You decide'], ['Czy iść dalej, i czy ze mną. Koszty zaczynają się dopiero przy wdrożeniu, za Państwa zgodą.', 'Whether to go on, and whether with me. Costs start only at deployment, with your consent.']],
 ];
-// Przykłady próby: wymyślone dane, które pokazują sposób pracy. Każda struna to jeden fakt.
-// ile[źródło][wariant]: ile faktów z danego źródła prowadzi do danego wariantu (razem 36), rek: numer rekomendowanego wariantu.
 export const PRZYKLADY = [
   { nazwa: ['Umowa z dostawcą', 'Supplier contract'], pyt: ['Czy przedłużyć umowę z dostawcą?', 'Should we extend the supplier contract?'], zrodla: [['Umowa', 'Contract'], ['Faktury', 'Invoices'], ['Reklamacje', 'Complaints'], ['Oferty', 'Offers']],
     war: [['Przedłużyć', 'Extend'], ['Renegocjować', 'Renegotiate'], ['Zmienić', 'Switch'], ['Nie wiadomo', 'Unknown']], ile: [[3, 4, 1, 0], [3, 5, 1, 1], [0, 5, 2, 2], [3, 2, 4, 0]], rek: 1, wniosek: ['Renegocjować, zanim umowa przedłuży się sama.', 'Renegotiate before the contract renews itself.'],
@@ -62,10 +109,20 @@ export const PRZYKLADY = [
     fakty: [[[0, 'Popyt rośnie trzeci rok z rzędu', 'Demand has grown three years in a row']], [[2, 'Dwie firmy mają większość rynku', 'Two companies hold most of the market'], [3, 'Pełne wejście zwraca się po 4 latach, pilotaż po roku', 'Full entry pays back in 4 years, a pilot in one'], [1, 'Normy są te same, inna jest dokumentacja', 'The standards match, the paperwork differs']], [[1, 'Za pół roku zmienią się przepisy', 'The rules change in six months']], [[0, 'Brak wiarygodnych danych o cenach hurtowych', 'No reliable data on wholesale prices']]] },
 ];
 export const POKAZ = {
-  etyk: ['bezpłatnie', 'free of charge'], wybor: ['Przykładowy problem', 'Sample problem'], start: ['Uruchom próbę', 'Run the trial'], znowu: ['Jeszcze raz', 'Run again'], uw: ['Przykład poglądowy, dane są wymyślone. Jedna struna to jeden fakt z dokumentów.', 'An illustrative example with made-up data. One string is one fact from the documents.'],
+  etyk: ['bezpłatnie', 'free of charge'],
+  wybor: ['Przykładowy problem', 'Sample problem'],
+  start: ['Uruchom próbę', 'Run the trial'],
+  znowu: ['Jeszcze raz', 'Run again'],
+  uw: ['Przykład poglądowy, dane są wymyślone. Jedna struna to jeden fakt z dokumentów.', 'An illustrative example with made-up data. One string is one fact from the documents.'],
+  zrodlaEtyk: ['Źródła', 'Sources'],
+  wariantyEtyk: ['Warianty decyzji', 'Decision options'],
+  rekEtyk: ['Rekomendacja', 'Recommendation'],
+  brakEtyk: ['Brak danych', 'Missing data'],
   op: [['36 faktów w dokumentach, a każdy ciągnie w swoją stronę.', '36 facts in the documents, each pulling its own way.'], ['Wiadomo, z których źródeł korzystamy i po czym poznamy dobry wynik.', 'We know which sources to use and how to tell a good result.'], ['Sprawdzone fakty: {x} z 36', 'Facts checked: {x} of 36'], ['Rekomendacja: ', 'Recommendation: '], ['Którą drogę Państwo wybierają?', 'Which way do you choose?']],
   brak: ['Tego dokumenty nie rozstrzygają. Liczba faktów oznaczonych jako niepewne: {n}.', 'The documents do not settle this. Facts marked as uncertain: {n}.'],
-  gotowe: ['Sprawdzone fakty: 36 z 36, w tym niepewne: {n}.', 'Facts checked: 36 of 36, uncertain: {n}.'], wybrane: ['Wybrane: {x}. Decyzja należy do Państwa, także inna niż rekomendacja.', 'Chosen: {x}. The decision is yours, even if it differs from the recommendation.'], wskaz: ['Proszę wskazać wariant, a struny pokażą, z czego wynika.', 'Point at an option and the strings show what it rests on.'],
+  gotowe: ['Sprawdzone fakty: 36 z 36, w tym niepewne: {n}.', 'Facts checked: 36 of 36, uncertain: {n}.'],
+  wybrane: ['Wybrane: {x}. Decyzja należy do Państwa, także inna niż rekomendacja.', 'Chosen: {x}. The decision is yours, even if it differs from the recommendation.'],
+  wskaz: ['Proszę wskazać wariant, a struny pokażą, z czego wynika.', 'Point at an option and the strings show what it rests on.'],
 };
 export const STOL = [
   [['Fakty', 'Facts'], ['Najważniejsze liczby i twierdzenia prowadzą do źródła.', 'Key figures and statements lead back to their source.']],
@@ -100,24 +157,16 @@ export const FAQ = [
   [['Czy podpisze Pan umowę o poufności?', 'Will you sign an NDA?'], ['Tak, jeżeli sprawa tego wymaga. Proszę o taką informację przy umawianiu rozmowy.', 'Yes, if the matter requires it. Please mention it when scheduling the call.']],
 ];
 export const KONTAKT = {
-  imie: ['Grzegorz Wojarnik', 'Grzegorz Wojarnik'], kim: ['Doktor nauk ekonomicznych. Ponad 20 lat w nauce i dydaktyce na Uniwersytecie Szczecińskim, a równolegle projektuję i programuję systemy dla firm i instytucji.', 'PhD in economics. More than 20 years in research and teaching at the University of Szczecin, while designing and building systems for businesses and public institutions.'],
-  tyt: ['Kontakt', 'Contact'], rozmowa: ['Rozmowa wstępna trwa zwykle 45 minut i jest zdalna. Odpowiadam w ciągu dwóch dni roboczych.', 'The first call usually takes 45 minutes and is held remotely. I reply within two business days.'],
-  nauka: ['Serwis naukowy', 'Research site'], naukaOp: ['Artykuły o sztucznej inteligencji w nauce, dydaktyce, biznesie i społeczeństwie.', 'Articles on artificial intelligence in research, teaching, business and society.'], naukaUrl: ['https://wojarnik.com/?lang=pl', 'https://wojarnik.com/?lang=en'], prywatnosc: ['Polityka prywatności', 'Privacy policy'], regulamin: ['Regulamin', 'Terms'],
+  imie: ['Grzegorz Wojarnik', 'Grzegorz Wojarnik'],
+  kim: ['Doktor nauk ekonomicznych. Ponad 20 lat w nauce i dydaktyce na Uniwersytecie Szczecińskim, a równolegle projektuję i programuję systemy dla firm i instytucji.', 'PhD in economics. More than 20 years in research and teaching at the University of Szczecin, while designing and building systems for businesses and public institutions.'],
+  tyt: ['Kontakt', 'Contact'],
+  rozmowa: ['Rozmowa wstępna trwa zwykle 45 minut i jest zdalna. Odpowiadam w ciągu dwóch dni roboczych.', 'The first call usually takes 45 minutes and is held remotely. I reply within two business days.'],
+  nauka: ['Serwis naukowy', 'Research site'],
+  naukaOp: ['Artykuły o sztucznej inteligencji w nauce, dydaktyce, biznesie i społeczeństwie.', 'Articles on artificial intelligence in research, teaching, business and society.'],
+  naukaUrl: ['https://wojarnik.com/?lang=pl', 'https://wojarnik.com/?lang=en'],
+  prywatnosc: ['Polityka prywatności', 'Privacy policy'],
+  regulamin: ['Regulamin', 'Terms'],
 };
-// Sieć przy serwisie naukowym. Działy i tytuły spisane z wojarnik.com 2026-12-22; nowy artykuł dopisuje się tutaj.
 export const SIEC = {
   dzialy: [['nauka', 'Nauka', 'Science'], ['dydaktyka', 'Dydaktyka', 'Teaching'], ['biznes', 'Biznes', 'Business'], ['spoleczenstwo', 'Społeczeństwo', 'Society']],
-  start: ['Pobudź sieć', 'Wake the network'],
-  // [dział, adres, tytuł PL, tytuł EN], w kolejności podpowiadania
-  artykuly: [
-    [0, '2026-09-20-dlaczego-llm-dzialaja', 'Dlaczego modele językowe działają tak dobrze', 'Why language models work so well'],
-    [1, '2026-12-09-modele-ktore-juz-nie-tylko-rozmawiaja', 'Modele, które już nie tylko rozmawiają', 'Models that do more than chat'],
-    [3, '2026-09-20-o-agi', 'Atlas inteligencji ogólnej (AGI) - mapa pojęć, miar i skutków', 'Artificial General Intelligence Atlas (AGI) - concepts, metrics, and impacts'],
-    [0, '2026-10-03-ai-matematyka-przyszlosc-nauki', 'Gdy AI szuka dowodu. Co to zmienia w nauce?', 'When AI Seeks Proof. What Does It Change in Science?'],
-    [2, '2026-09-22-harness-ai-engineering', 'Harness AI Engineering - deterministyczna inżynieria systemów agentowych', 'Harness AI Engineering - deterministic engineering for agentic systems'],
-    [0, '2026-10-30-badanie-z-ai', 'Badanie naukowe bez utraty kontroli: sztuczna inteligencja w cyklu naukowym', 'Scientific Research Without Loss of Control: Artificial Intelligence in the Research Cycle'],
-    [1, '2026-09-21-harness-ai-praca-dyplomowa', 'Harness AI w pracy dyplomowej - warsztat studenta i promotora', 'Harness AI in academic theses - guide for students and advisors'],
-    [0, '2026-09-20-jev-model-decyzji', 'Jev: model, który nie zmyśla, bo nie układa zdań', 'Jev: a model that cannot make things up, because it writes no sentences'],
-    [0, '2026-09-19-rsi-samodoskonalenie-ai', 'Rekurencyjne samodoskonalenie AI: jak działa pętla poprawy i gdzie zawodzi', 'Recursive self-improvement in AI: how the improvement loop works and where it breaks'],
-  ],
 };

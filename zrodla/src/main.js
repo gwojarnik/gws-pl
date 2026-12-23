@@ -1,61 +1,234 @@
-import * as THREE from 'three';
-import { Scena } from './scena.js';
+import { initStruny } from './struny.js';
+import { initSeparatory } from './separatory.js';
 import { Proba } from './proba.js';
-import { Siec } from './siec.js';
 import { Harfa } from './harfa.js';
-import { podepnij, dlaSceny, stan, odpowiedz } from './konfigurator.js';
+import { podepnij, dlaStrun, stan } from './konfigurator.js';
 import { jezyk, t, J } from './jezyk.js';
 import { TYTUL, UI } from './tresc.mjs';
-import { clamp } from './util.js';
-const $ = (s, e = document) => e.querySelector(s), $$ = (s, e = document) => [...e.querySelectorAll(s)], html = document.documentElement, S = JSON.parse($('#slownik').textContent);
-const par = new URLSearchParams(location.search), test = __TEST__ && par.has('test'), spokoj = matchMedia('(prefers-reduced-motion: reduce)');
-const st = { t: 0, dt: 0, x: .5, y: .5, jest: false, spokoj: spokoj.matches }; spokoj.addEventListener('change', () => { st.spokoj = spokoj.matches; });
-const zapis = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* bez zapisu też działa */ } } };
-let r = null, pl = null, sc = null, pro = null, sie = null, dpr = 1, dprMax = 2, klucz = ''; const okno = $('.scena'), panel = $('.kf'), nazwy = $$('.nazwa'), nav = $('.nav');
 
-// harfa: gra po naciśnięciu przycisku, a struny na ekranie drgają razem z nią
-const harfa = new Harfa((m, v) => { const u = clamp((88 - m) / 55), sila = .10 + .30 * v; if (sc && naEkranie(okno)) sc.szarp(Math.round(u * (sc.xs.length - 1)), .32 + .3 * ((m * .37) % 1), sila, false); else if (pro?.wid) pro.szarp(Math.round(u * 35), .2 + .6 * ((m * .37) % 1), sila * .8, false); else if (sie?.wid) sie.iskra(m, v); }), dzwiek = (u, s) => harfa.dotyk(u, s), muz = $('.muzyka');
-const naEkranie = (e) => { const b = e.getBoundingClientRect(); return b.bottom > 80 && b.top < innerHeight; };
-muz.addEventListener('click', () => { const gra = muz.getAttribute('aria-pressed') !== 'true'; muz.setAttribute('aria-pressed', gra); if (gra) harfa.start(); else harfa.stop(); });
-document.addEventListener('visibilitychange', () => { if (muz.getAttribute('aria-pressed') === 'true') { if (document.hidden) harfa.stop(); else harfa.start(); } });
+const $ = (s, e = document) => e.querySelector(s);
+const $$ = (s, e = document) => [...e.querySelectorAll(s)];
+const html = document.documentElement;
+const S = JSON.parse($('#slownik').textContent);
+const par = new URLSearchParams(location.search);
+const spokojMQ = matchMedia('(prefers-reduced-motion: reduce)');
+const zapis = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* bez zapisu też działa */ } },
+};
 
-try { r = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' }); r.toneMapping = THREE.NeutralToneMapping; pl = r.domElement; pl.className = 'rysunek'; pl.setAttribute('aria-hidden', 'true'); okno.prepend(pl); sc = new Scena(r); sc.dzwiek = dzwiek; pro = new Proba($('.proba')); pro.dzwiek = dzwiek; sie = new Siec($('.nauka')); sie.dzwiek = dzwiek; } catch (e) { html.classList.add('bez3d'); if (test) throw e; }
+// Harfa: opcjonalna, uruchamiana wyłącznie świadomym kliknięciem w sekcji #wspolpraca.
+// W gotowym szkicu milknie automatycznie.
+const muzBtn = $('.muzyka');
+const harfa = new Harfa();
+const stopHarfe = () => {
+  if (!muzBtn) return;
+  muzBtn.setAttribute('aria-pressed', 'false');
+  const lbl = t(UI.muzykaOp);
+  muzBtn.setAttribute('aria-label', lbl);
+  muzBtn.title = lbl;
+  harfa.stop();
+};
+if (muzBtn) {
+  muzBtn.addEventListener('click', () => {
+    const gra = muzBtn.getAttribute('aria-pressed') !== 'true';
+    muzBtn.setAttribute('aria-pressed', String(gra));
+    const lbl = t(gra ? UI.muzykaStop : UI.muzykaOp);
+    muzBtn.setAttribute('aria-label', lbl);
+    muzBtn.title = lbl;
+    if (gra) harfa.start();
+    else harfa.stop();
+  });
+}
+document.addEventListener('visibilitychange', () => {
+  if (muzBtn && muzBtn.getAttribute('aria-pressed') === 'true') {
+    if (document.hidden) harfa.stop();
+    else harfa.start();
+  }
+});
 
-// wersja kolorystyczna: zawsze zaczyna ciemna, jasna tylko po świadomym wyborze na tej stronie (wyborów z poprzedniej strony, gws-theme, nie czytamy)
-const gm = $('.motyw'); function motyw(n, pamietaj) { html.dataset.motyw = n; $('meta[name=theme-color]').content = n === 'ciemna' ? '#0b1638' : '#f7f1e6'; etMotyw(); if (pamietaj) zapis.set('gws-motyw', n); sc?.motyw(n); pro?.motyw(n); sie?.motyw(n); if (sc && klucz) { st.dt = 0; sc.klatka(st); } }
-const etMotyw = () => { const e = t(html.dataset.motyw === 'ciemna' ? UI.jasna : UI.ciemna); gm.setAttribute('aria-label', e); gm.title = e; }; gm.addEventListener('click', () => motyw(html.dataset.motyw === 'ciemna' ? 'jasna' : 'ciemna', true));
+// Przykład współpracy działa zawsze bez WebGL i niezależnie od warstwy strun.
+const pro = new Proba($('.proba'));
+pro.dzwiek = (u, s) => harfa.dotyk(u, s);
+spokojMQ.addEventListener('change', () => { pro.setReducedMotion(spokojMQ.matches); });
 
-let wybT = 0, wyb = -1, nadT = 0, nad = -1;
-const kf = podepnij((s) => { sc?.ustaw(s); pro?.ustaw(s, stan.obszary[0]); nazwy.forEach((e, z) => { if (z > 5) $('small', e).textContent = odpowiedz(z); }); }, (z) => { wyb = z; clearTimeout(wybT); wybT = setTimeout(() => { wyb = -1; }, 2600); });
-function mow(i, pamietaj) { jezyk(i, S, TYTUL); etMotyw(); kf.rysuj(); pro?.jezyk(); sie?.jezyk(); if (pamietaj) zapis.set('gws-lang', i ? 'en' : 'pl'); }
+// Poziome linie (separatory) zachowują się jak struny po przejściu kursorem lub dotknięciem.
+let sepCtrl = null;
+try {
+  sepCtrl = initSeparatory({ onPluck: (u, s) => harfa.dotyk(u, s) });
+} catch {
+  /* bez animacji SVG zostają standardowe linie CSS */
+}
+
+// Warstwa sześciu poziomych pasm (strun): odizolowana przez try/catch, nie wpływa na formularz ani próbę.
+// Kliknięcie lub najechanie na pasmo w kroku 1 synchronizuje się dwukierunkowo z prawdziwymi polami wyboru.
+const stageEl = $('[data-struny-stage]');
+const wrapEl = $('[data-struny-wrap]');
+const canvasEl = $('[data-struny-canvas]');
+const rowEls = $$('[data-struny-row]');
+let strunyCtrl = null;
+let kfRef = null;
+const aktualizujKlaseGrafiki = (state) => {
+  html.classList.toggle('bez-grafiki', state === 'unavailable');
+};
+try {
+  if (stageEl && wrapEl && canvasEl && rowEls.length === 6) {
+    strunyCtrl = initStruny({
+      stageEl,
+      wrapEl,
+      canvasEl,
+      rowEls,
+      onStateChange: aktualizujKlaseGrafiki,
+      onToggleRow: (idx) => kfRef?.przelaczObszar(idx),
+      onHoverRow: (idx) => kfRef?.podgladObszaru(idx),
+    });
+  } else if (stageEl) {
+    stageEl.setAttribute('data-struny-state', 'unavailable');
+    aktualizujKlaseGrafiki('unavailable');
+  }
+} catch {
+  if (stageEl) stageEl.setAttribute('data-struny-state', 'unavailable');
+  aktualizujKlaseGrafiki('unavailable');
+}
+
+const currentThemeName = () => (html.dataset.motyw === 'jasna' ? 'light' : 'dark');
+
+// Konfigurator („Szkic rozwiązania”): działa niezależnie od powodzenia grafiki.
+const kf = kfRef = podepnij(
+  (st, animate) => {
+    const first = stan.obszary.length ? stan.obszary[0] : undefined;
+    pro.ustaw(first);
+    if (stageEl) {
+      stageEl.classList.toggle('has-summary', st.step === 'summary');
+      stageEl.dataset.activeStep = String(st.step);
+    }
+    strunyCtrl?.update({
+      selected: st.selected,
+      hovered: st.hovered,
+      focused: null,
+      step: st.step,
+      completed: st.step === 'summary',
+      theme: currentThemeName(),
+      animate: !!animate,
+    });
+    if (st.step === 1 && strunyCtrl) {
+      requestAnimationFrame(() => strunyCtrl.resize());
+    }
+  },
+  () => {
+    stopHarfe();
+  }
+);
+
+// Motyw: domyślnie ciemny, jasny wyłącznie na wyraźny wybór lub ?theme=light.
+const gm = $('.motyw');
+const etMotyw = () => {
+  if (!gm) return;
+  const e = t(html.dataset.motyw === 'ciemna' ? UI.jasna : UI.ciemna);
+  gm.setAttribute('aria-label', e);
+  gm.title = e;
+};
+function motyw(n, pamietaj) {
+  html.dataset.motyw = n;
+  const tc = $('meta[name=theme-color]');
+  if (tc) tc.content = n === 'ciemna' ? '#060f23' : '#f3ece0';
+  etMotyw();
+  if (pamietaj) zapis.set('gws-motyw', n);
+  strunyCtrl?.update({ theme: currentThemeName(), animate: false });
+  pro.motyw(n);
+}
+if (gm) gm.addEventListener('click', () => motyw(html.dataset.motyw === 'ciemna' ? 'jasna' : 'ciemna', true));
+
+// Język: domyślnie PL, obsługa ?lang=en.
+function mow(i, pamietaj) {
+  jezyk(i, S, TYTUL);
+  etMotyw();
+  if (muzBtn) {
+    const gra = muzBtn.getAttribute('aria-pressed') === 'true';
+    const lbl = t(gra ? UI.muzykaStop : UI.muzykaOp);
+    muzBtn.setAttribute('aria-label', lbl);
+    muzBtn.title = lbl;
+  }
+  kf.rysuj();
+  pro.jezyk();
+  if (pamietaj) zapis.set('gws-lang', i ? 'en' : 'pl');
+  strunyCtrl?.resize();
+}
 $$('[data-j]').forEach((b) => b.addEventListener('click', () => mow(+b.dataset.j, true)));
 
-function rozmiar(sila) {
-  if (!sc) return; const w = okno.clientWidth, h = okno.clientHeight; if (!w || !h) return; dpr = Math.min(devicePixelRatio || 1, dprMax, Math.sqrt(5.2e6 / (w * h))); const pw = panel.getBoundingClientRect(), lewy = w < 860 ? 0 : (pw.right + 18) / w, k = [w, h, dpr.toFixed(3), lewy.toFixed(3)].join(); if (!sila && k === klucz) return; klucz = k; r.setPixelRatio(dpr); r.setSize(w, h, false); sc.rozmiar(w, h, dpr, lewy);
-}
-// nazwa części strun pokazuje się u góry, przed strunami, gdy kursor jest nad nią albo gdy właśnie ją wybrano
-let wcis = null; okno.addEventListener('pointerdown', (e) => { wcis = [e.clientX, e.clientY]; }); okno.addEventListener('click', (e) => { if (!sc || (wcis && Math.hypot(e.clientX - wcis[0], e.clientY - wcis[1]) > 10)) return; const b = okno.getBoundingClientRect(), z = sc.grupa(sc.punkt((e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height)); if (z >= 0 && z < 6) kf.przelacz(z); });
-function etykiety(dt) {
-  okno.classList.toggle('reka', sc.naj >= 0 && sc.naj < 6);
-  if (sc.naj >= 0) { nad = sc.naj; nadT = .45; } else if ((nadT -= dt) < 0) nad = -1; const z = nad >= 0 ? nad : wyb; if (z < 0) { nazwy.forEach((e) => e.classList.remove('jest')); return; }
-  const e = nazwy[z], x = sc.w.uX.value[z], b = sc.w.uB.value[z] / 2, a = sc.naEkran(x - b, 2.4, 0)[0], c = sc.naEkran(x + b, 2.4, 0)[0], sr = (a + c) / 2, pol = e.offsetWidth / 2, lewa = sc.waski ? 14 : sc.lewy * sc.szer + 6, y = sc.waski ? 12 : Math.max(96, panel.getBoundingClientRect().top - okno.getBoundingClientRect().top - 4), tx = clamp(sr, lewa + pol, sc.szer - 14 - pol);
-  e.style.transform = `translate(${(tx - pol).toFixed(1)}px,${y.toFixed(1)}px)`; e.style.setProperty('--x', (sr - tx).toFixed(1) + 'px'); e.style.setProperty('--w', (c - a + 10).toFixed(1) + 'px'); nazwy.forEach((q) => q.classList.toggle('jest', q === e));
-}
-let pop = 0, ostr = 0, wolne = 0;
-function krok(dt) { st.dt = dt; st.t += dt; rozmiar(false); sc.klatka(st); etykiety(dt); }
-function petla(c) { requestAnimationFrame(petla); const sur = c - pop, dt = Math.min(.05, sur / 1000 || .016); pop = c; if (document.hidden || !sc) return; pro.klatka(dt, st.spokoj, dprMax); sie.klatka(dt, st.spokoj, dprMax); if (!naEkranie(okno)) return; krok(dt); ostr++; if (ostr > 30 && sur < 400) { wolne = wolne * .95 + sur * .05; if (wolne > 27 && dprMax > .75 && ostr > 90) { dprMax = Math.max(.75, dpr * .8); ostr = 0; wolne = 0; rozmiar(true); } } }
-addEventListener('pointermove', (e) => { const b = okno.getBoundingClientRect(), x = (e.clientX - b.left) / b.width, y = (e.clientY - b.top) / b.height; st.x = x; st.y = y; st.jest = !!e.target.closest?.('.tor') && !e.target.closest('.kf') && x >= 0 && x <= 1 && y >= 0 && y <= 1; }, { passive: true });
-document.addEventListener('pointerleave', () => { st.jest = false; }); addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') setTimeout(() => { st.jest = false; }, 900); }); addEventListener('resize', () => rozmiar(false));
-
-// menu: zawsze na ekranie, po przewinięciu dostaje tło
-const mg = $('.menu-g'), otworz = (v) => { nav.classList.toggle('otwarte', v); mg.setAttribute('aria-expanded', v); }; mg.addEventListener('click', () => otworz(!nav.classList.contains('otwarte'))); addEventListener('keydown', (e) => { if (e.key === 'Escape') otworz(false); }); document.addEventListener('click', (e) => { if (!e.target.closest('.nav')) otworz(false); });
-const linki = $$('nav a'), cele = linki.map((a) => $(a.getAttribute('href'))), pozycja = () => { nav.classList.toggle('tlo', scrollY > 24); const y = innerHeight * .4; let n = -1; cele.forEach((c, i) => { if (c.getBoundingClientRect().top <= y) n = i; }); if (scrollY + innerHeight > html.scrollHeight - 40) n = linki.length - 1; linki.forEach((a, i) => (i === n ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'))); }; addEventListener('scroll', pozycja, { passive: true }); pozycja();
-$$('a[href^="#"]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); otworz(false); const c = a.getAttribute('href'); if (c === '#gora' || c === '#rozwiazanie') scrollTo({ top: 0, behavior: st.spokoj ? 'auto' : 'smooth' }); else $(c)?.scrollIntoView({ behavior: st.spokoj ? 'auto' : 'smooth', block: 'start' }); }));
-
-// linie między wierszami też są strunami
-$$('.d-poz, .f-lista details').forEach((li, i) => {
-  const N = 'http://www.w3.org/2000/svg', s = document.createElementNS(N, 'svg'), p = document.createElementNS(N, 'path'); for (const [a, b] of [['class', 'linia'], ['aria-hidden', 'true'], ['viewBox', '0 0 1000 40'], ['preserveAspectRatio', 'none']]) s.setAttribute(a, b); p.setAttribute('d', 'M0 20 L1000 20'); s.append(p); (li.querySelector('summary') ?? li).prepend(s);
-  let a = 0, t0 = 0, x = 500, w = 0; li.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'mouse' || st.spokoj) return; const b = li.getBoundingClientRect(); x = clamp((e.clientX - b.left) / b.width, .08, .92) * 1000; a = 11; t0 = performance.now(); dzwiek((i * .13) % 1, .5); if (w) return; w = 1; requestAnimationFrame(function f(n) { const u = (n - t0) / 1000, y = 20 + a * Math.exp(-u * 3.1) * Math.cos(u * 34); p.setAttribute('d', u > 1.9 ? 'M0 20 L1000 20' : `M0 20 Q${x} ${(y * 2 - 20).toFixed(2)} 1000 20`); if (u > 1.9) w = 0; else requestAnimationFrame(f); }); });
+// Nawigacja i menu mobilne (w tym skróty do kosztu, poufności i poczty).
+const nav = $('#nav');
+const mg = $('.menu-g');
+const otworzMenu = (v) => {
+  if (!nav || !mg) return;
+  nav.classList.toggle('otwarte', v);
+  mg.setAttribute('aria-expanded', String(v));
+};
+if (mg) mg.addEventListener('click', () => otworzMenu(!nav.classList.contains('otwarte')));
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && nav && nav.classList.contains('otwarte')) {
+    otworzMenu(false);
+    mg?.focus();
+  }
 });
-mow({ pl: 0, en: 1 }[par.get('lang') ?? zapis.get('gws-lang')] ?? 0); motyw(par.get('theme') === 'light' || (!par.has('theme') && zapis.get('gws-motyw') === 'jasna') ? 'jasna' : 'ciemna');
-document.fonts.ready.then(() => { rozmiar(true); if (sc) krok(.016); if (!__TEST__ || !test) requestAnimationFrame(petla); else window.__gws = { sc, pro, sie, st, kf, motyw, mow, harfa, J, stan: dlaSceny, krok(n, dt = 1 / 60, d = false) { const T = d === 'p' ? pro : sie, R = d ? T.r : r, q = R.render; R.render = () => {}; const f = d ? () => { T.wid = true; T.klatka(dt, st.spokoj, 2); } : () => krok(dt); for (let i = 0; i < n - 1; i++) f(); R.render = q; f(); const g = R.getContext(); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, new Uint8Array(4)); } }; });
+document.addEventListener('click', (e) => {
+  if (nav && !e.target.closest('#nav')) otworzMenu(false);
+});
+
+const navLinks = $$('#menu > a[href^="#"]');
+const navTargets = navLinks.map((a) => $(a.getAttribute('href')));
+const pozycja = () => {
+  if (!nav) return;
+  nav.classList.toggle('tlo', scrollY > 18);
+  const y = innerHeight * 0.35;
+  let n = -1;
+  navTargets.forEach((c, i) => {
+    if (c && c.getBoundingClientRect().top <= y) n = i;
+  });
+  if (scrollY + innerHeight > html.scrollHeight - 40) n = navLinks.length - 1;
+  navLinks.forEach((a, i) => {
+    if (i === n) a.setAttribute('aria-current', 'true');
+    else a.removeAttribute('aria-current');
+  });
+};
+addEventListener('scroll', pozycja, { passive: true });
+pozycja();
+
+// Skróty do FAQ (koszt i poufność): otwierają właściwe pytanie i przewijają do niego.
+$$('a[href^="#"]').forEach((a) => {
+  a.addEventListener('click', (e) => {
+    const c = a.getAttribute('href');
+    if (!c || c === '#') return;
+    e.preventDefault();
+    otworzMenu(false);
+    const behavior = spokojMQ.matches ? 'auto' : 'smooth';
+    if (c === '#gora' || c === '#rozwiazanie') {
+      scrollTo({ top: 0, behavior });
+      if (a.classList.contains('skip-link')) {
+        const pyt = $('#szkic-form .q-pyt, #szkic-form input, #szkic-form h2');
+        pyt?.focus({ preventScroll: true });
+      }
+      return;
+    }
+    const target = $(c);
+    if (!target) return;
+    if (target.tagName === 'DETAILS') {
+      target.open = true;
+      const sum = target.querySelector('summary');
+      target.scrollIntoView({ behavior, block: 'center' });
+      sum?.focus({ preventScroll: true });
+    } else {
+      target.scrollIntoView({ behavior, block: 'start' });
+    }
+  });
+});
+
+// Inicjalny język i motyw z URL lub localStorage.
+mow({ pl: 0, en: 1 }[par.get('lang') ?? zapis.get('gws-lang')] ?? 0, false);
+motyw(par.get('theme') === 'light' || (!par.has('theme') && zapis.get('gws-motyw') === 'jasna') ? 'jasna' : 'ciemna', false);
+
+// Synchronizacja geometrii strun po załadowaniu kroju Instrument Sans.
+document.fonts?.ready?.then(() => {
+  strunyCtrl?.update({ ...dlaStrun(), theme: currentThemeName(), animate: false });
+  strunyCtrl?.resize();
+});

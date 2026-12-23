@@ -1,0 +1,133 @@
+/* Style warstwy pasm (strun) dla wariantu A „Strojenie”. */
+/* W kroku 1 (gdy !completed i podano onToggleRow) pasma są interaktywne jak w oryginale. */
+/* Na krokach 2-4 i w gotowym szkicu struny nie przechwytują kliknięć (ochrona U2). */
+
+.a-struny-stage,
+[data-struny-stage] {
+  position: relative;
+}
+
+.a-struny-stage [data-struny-rows],
+[data-struny-stage] [data-struny-rows] {
+  position: relative;
+  z-index: 2;
+}
+
+.a-struny-wrap,
+[data-struny-wrap] {
+  position: relative;
+  z-index: 0;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  overflow: hidden;
+  min-width: 0;
+}
+
+/* Aktywne pasma w kroku 1: klik/tap przełącza usługę, pionowe przewijanie telefonu zostaje wolne. */
+.a-struny-wrap[data-struny-interactive="true"],
+[data-struny-wrap][data-struny-interactive="true"] {
+  pointer-events: auto !important;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.a-struny-wrap.is-band-hover,
+[data-struny-wrap].is-band-hover {
+  cursor: pointer;
+}
+
+.a-struny-wrap[data-struny-interactive="false"],
+[data-struny-wrap][data-struny-interactive="false"] {
+  pointer-events: none !important;
+  cursor: default;
+}
+
+.a-struny-canvas,
+[data-struny-canvas] {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* Subtelna klamra wskazująca aktywną/wybraną grupę strun (odpowiednik .nazwa i z oryginału). */
+.a-struny-klamra {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 8px;
+  height: 48px;
+  border: solid var(--klamra-kolor, currentColor);
+  border-width: 1.6px 0 1.6px 1.6px;
+  border-radius: 6px 0 0 6px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s ease, transform 0.28s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.a-struny-klamra.jest {
+  opacity: 0.92;
+}
+
+/* Na telefonie (A3) struny stoją w wąskim pasie obok nazw i przewijają się z treścią. */
+@media (max-width: 767px) {
+  .a-struny-wrap,
+  [data-struny-wrap] {
+    position: relative;
+    top: auto;
+    right: auto;
+    bottom: auto;
+    left: auto;
+  }
+  .a-struny-klamra {
+    width: 6px;
+  }
+}
+
+/* Na monitorach szerszych niż 1920 px łagodnie wygaszamy prawą krawędź pasm (bez ostrego cięcia przy kontenerze). */
+@media (min-width: 1921px) {
+  .a-struny-wrap,
+  [data-struny-wrap] {
+    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 84%, transparent 100%);
+    mask-image: linear-gradient(to right, #000 0%, #000 84%, transparent 100%);
+  }
+}
+
+/* Brak JS lub niedostępność warstwy Canvas 2D: ukryj grafikę oraz instrukcję i zwolnij wyłącznie miejsce po pasmach. */
+.no-js .a-struny-wrap,
+.no-js [data-struny-wrap],
+.no-js [data-struny-hint],
+[data-struny-state="unavailable"] .a-struny-wrap,
+[data-struny-state="unavailable"] [data-struny-wrap],
+[data-struny-state="unavailable"] [data-struny-hint] {
+  display: none !important;
+}
+
+/* Na 1200..1679 px (np. 1440x900) zachowaj DWIE kolumny obok siebie (autor po lewej, formularz po prawej). */
+/* Na >=1680 px nie nadpisujemy układu blokowego/absolutnego, więc obie strefy również zostają obok siebie. */
+@media (min-width: 1200px) and (max-width: 1679px) {
+  .no-js .a-struny-stage,
+  .no-js [data-struny-stage],
+  [data-struny-state="unavailable"].a-struny-stage,
+  [data-struny-state="unavailable"][data-struny-stage] {
+    grid-template-columns: minmax(340px, 0.85fr) minmax(360px, 1.15fr);
+  }
+}
+
+/* Na tablecie (768..1199 px) blok autora zajmuje pełną szerokość, a pod nim szkic przejmuje zwolnione miejsce po pasmach. */
+/* Na telefonie (<=767 px) lista opcji zajmuje pełną szerokość bez pustego miejsca po splocie. */
+@media (max-width: 1199px) {
+  .no-js .a-struny-stage,
+  .no-js [data-struny-stage],
+  [data-struny-state="unavailable"].a-struny-stage,
+  [data-struny-state="unavailable"][data-struny-stage] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .a-struny-klamra {
+    transition: none;
+  }
+}
