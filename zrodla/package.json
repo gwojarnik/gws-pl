@@ -1,0 +1,8 @@
+{
+  "name": "gws-pl",
+  "private": true,
+  "description": "Strona gws.pl. Budowa: npm install, potem npm run buduj. Wynik trafia do ../index.html",
+  "scripts": { "buduj": "node build.mjs", "proba": "node build.mjs --proba" },
+  "dependencies": { "three": "0.188.0" },
+  "devDependencies": { "esbuild": "^0.28.2" }
+}
