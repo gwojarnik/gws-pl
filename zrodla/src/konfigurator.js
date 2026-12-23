@@ -5,6 +5,15 @@ const ID = PYTANIA.map((p) => p.id), PUSTY = () => ({ obszary: [], dane: -1, wag
 export const stan = PUSTY(); let otwarte = 0;                 // otwarte: numer pytania albo -1, gdy widać szkic
 const odp = (id) => (id === 'obszary' ? stan.obszary.length > 0 : stan[id] >= 0), pelne = () => ID.every(odp);
 export const dlaSceny = () => ({ obszary: PYTANIA[0].opcje.map((_, i) => (stan.obszary.includes(i) ? 1 : 0)), dane: stan.dane, waga: stan.waga, skala: stan.skala, ile: ID.filter(odp).length, otwarte });
+// Odpowiedzi żyją tyle co otwarta karta: przetrwają zajrzenie do polityki prywatności, a znikają po zamknięciu karty albo po „zacznij od nowa".
+const KLUCZ = 'gws-dobor', zapisz = () => { try { if (ID.some(odp)) sessionStorage.setItem(KLUCZ, JSON.stringify({ ...stan, otwarte })); else sessionStorage.removeItem(KLUCZ); } catch { /* bez zapisu też działa */ } };
+function wczytaj() {
+  try {
+    const d = JSON.parse(sessionStorage.getItem(KLUCZ)), jest = (i, v) => Number.isInteger(v) && v >= 0 && v < PYTANIA[i].opcje.length; if (!d) return;
+    stan.obszary = [...new Set(d.obszary)].filter((v) => jest(0, v)); ID.slice(1).forEach((id, i) => { stan[id] = jest(i + 1, d[id]) ? d[id] : -1; });
+    otwarte = pelne() ? -1 : Number.isInteger(d.otwarte) && d.otwarte >= 0 && d.otwarte < ID.length ? d.otwarte : ID.findIndex((x) => !odp(x));
+  } catch { Object.assign(stan, PUSTY()); otwarte = 0; }
+}
 const mala = (s) => (s[0].toLowerCase() + s.slice(1)).replace(' ai', ' AI');
 const odmiana = (n) => (J.i ? n + ' areas' : n < 5 ? n + ' obszary' : n + ' obszarów');
 export function szkic() {
@@ -25,7 +34,7 @@ export function podepnij(zmiana, podpis) {
       $$('input', q).forEach((n) => { n.checked = id === 'obszary' ? stan.obszary.includes(+n.value) : stan[id] === +n.value; });
     });
     $('.szkic', f).hidden = !kon; f.classList.toggle('pelne', kon); if (s) { $('.sz-lista', f).innerHTML = s.lista.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join(''); $('.sz-proba', f).textContent = s.proba; }
-    zmiana(dlaSceny());
+    zapisz(); zmiana(dlaSceny());
   };
   const przewin = (el) => { const b = f.getBoundingClientRect(), g = innerWidth < 860 ? innerHeight * .38 + 66 : 88; if (el && b.top < g - 4) requestAnimationFrame(() => scrollTo({ top: scrollY + f.getBoundingClientRect().top - g, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })); };
   const idz = (i) => { otwarte = i; rysuj(); const c = i < 0 ? $('.szkic h2', f) : $(`.q:nth-of-type(${i + 1}) input:checked, .q:nth-of-type(${i + 1}) input`, f); c?.focus({ preventScroll: true }); przewin(c); };
@@ -43,5 +52,5 @@ export function podepnij(zmiana, podpis) {
   });
   // kliknięcie w struny obszaru działa jak zaznaczenie opcji w panelu
   const przelacz = (z) => { const jest = stan.obszary.includes(z); stan.obszary = jest ? stan.obszary.filter((x) => x !== z) : [...stan.obszary, z]; otwarte = 0; rysuj(); if (!jest) podpis?.(z); };
-  rysuj(); return { rysuj, przelacz, ustaw(o, ot) { Object.assign(stan, PUSTY(), o); otwarte = ot ?? (pelne() ? -1 : ID.findIndex((x) => !odp(x))); rysuj(); } };
+  wczytaj(); rysuj(); return { rysuj, przelacz, ustaw(o, ot) { Object.assign(stan, PUSTY(), o); otwarte = ot ?? (pelne() ? -1 : ID.findIndex((x) => !odp(x))); rysuj(); } };
 }

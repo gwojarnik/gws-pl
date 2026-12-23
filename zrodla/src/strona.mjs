@@ -1,7 +1,7 @@
 import * as T from './tresc.mjs';
 // każdy tekst dostaje numer w słowniku, dzięki czemu język zmienia się bez przeładowania i bez utraty odpowiedzi
 export const SLOWNIK = []; const nr = (p) => SLOWNIK.push(p) - 1, x = (p) => ` data-t="${nr(p)}">${p[0]}`, at = (a, p) => ` ${a}="${p[0]}" data-ta="${a}:${nr(p)}"`, U = T.UI;
-// każdy odnośnik do innej strony otwiera nową kartę, a czytnik ekranu o tym uprzedza
+// odnośnik do obcej strony otwiera nową kartę, a czytnik ekranu o tym uprzedza; polityka i regulamin otwierają się w tej samej
 export const NK = ' target="_blank" rel="noopener" aria-describedby="nk"';
 export const znak = '<svg viewBox="0 0 32 32" aria-hidden="true"><g stroke="currentColor" stroke-width="1.4" opacity=".5"><path d="M8 9 23 6.5M8 9 9.5 23M23 6.5 22.5 22M9.5 23 22.5 22M8 9 22.5 22"/></g><circle cx="8" cy="9" r="2.6" fill="currentColor"/><circle cx="23" cy="6.5" r="2.1" fill="currentColor"/><circle cx="9.5" cy="23" r="2.1" fill="currentColor"/><circle cx="22.5" cy="22" r="4" fill="var(--akcent)"/></svg>';
 const nav = `<header class="nav"><a class="znak" href="#gora">${znak} gws.pl</a><nav id="menu"${at('aria-label', U.menu)}>${T.MENU.map(([h, p]) => `<a href="${h}"${x(p)}</a>`).join('')}</nav>
@@ -33,5 +33,5 @@ export const strona = `${nav}<main id="gora">
       <div class="k-poz"><h3${x(T.KONTAKT.nauka)}</h3><p><a class="k-mail"${at('href', T.KONTAKT.naukaUrl)}${NK}>wojarnik.com</a></p><p${x(T.KONTAKT.naukaOp)}</p></div>
     <div class="nauka"><div class="siec"><button type="button" class="s-start"${at('aria-label', T.SIEC.start)}><i></i></button>${T.SIEC.dzialy.map(([k, a, b], i) => `<a class="s-dzial" data-i="${i}"${at('href', [0, 1].map((j) => `https://wojarnik.com/?lang=${['pl', 'en'][j]}&group=${k}`))}${NK}${x([a, b])}</a>`).join('')}</div>
       <p class="s-wynik" aria-live="polite"></p></div>
-    <p class="k-link"><a href="https://linkedin.com/in/grzegorz-wojarnik"${NK}>LinkedIn</a><a href="https://fsaim.wojarnik.pl"${NK}>FSAIM</a><a href="https://hifigrail.com"${NK}>HiFi-Grail</a><a href="polityka-prywatnosci.html"${NK}${x(T.KONTAKT.prywatnosc)}</a><a href="regulamin.html"${NK}${x(T.KONTAKT.regulamin)}</a></p><span id="nk" hidden${x(U.nowaKarta)}</span></footer>
+    <p class="k-link"><a href="https://linkedin.com/in/grzegorz-wojarnik"${NK}>LinkedIn</a><a href="https://fsaim.wojarnik.pl"${NK}>FSAIM</a><a href="https://hifigrail.com"${NK}>HiFi-Grail</a><a href="polityka-prywatnosci.html"${x(T.KONTAKT.prywatnosc)}</a><a href="regulamin.html"${x(T.KONTAKT.regulamin)}</a></p><span id="nk" hidden${x(U.nowaKarta)}</span></footer>
 </main>`;
