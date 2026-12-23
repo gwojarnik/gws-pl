@@ -54,9 +54,9 @@ export class Scena {
     const M = this.M = MOTYWY[n], noc = n === 'ciemna'; this.nazwa = n; this.tlo.material = this.mTlo[n]; M.obszary.forEach((h, i) => this.w.uKO.value[i].copy(rgb(h))); [...M.dane, ...M.waga, ...M.skala].forEach((h, i) => this.w.uKW.value[i].copy(rgb(h))); this.w.uK0.value.copy(rgb(M.spoczynek));
     this.rzedy.forEach((q, k) => { [q.st.material, q.tka.material] = q.m[n]; const b = 20 - k * 6; q.st.renderOrder = b + 2; q.tka.renderOrder = b + 1; q.cien?.forEach((c) => { c.visible = !noc; }); }); this.rama.visible = !noc;
   }
-  // lewy: ułamek szerokości okna zajęty przez panel
+  // lewy: ułamek szerokości okna zajęty przez panel. Na ekranie szerszym niż Full HD struny kończą się tam, gdzie treść, a niebo idzie dalej.
   rozmiar(w, h, dpr, lewy) {
-    const a = w / h, t = Math.tan(FOV * Math.PI / 360) * a, c = Math.cos(KAT), s = Math.sin(KAT), waski = this.waski = w < 860, D = this.D = waski ? 18.6 : DYST, nL = waski ? -.97 : lewy * 2 - 1 + .05, nP = waski ? .97 : .985;
+    const a = w / h, t = Math.tan(FOV * Math.PI / 360) * a, c = Math.cos(KAT), s = Math.sin(KAT), waski = this.waski = w < 860, D = this.D = waski ? 18.6 : DYST, nL = waski ? -.97 : lewy * 2 - 1 + .05, ram = Math.min(1, 1920 / w), nP = waski ? .97 : .985 * ram;
     const S = this.S = t * D * (nP - nL) / (c + t * s * (nP + nL) / 2); this.cam.aspect = a; this.cam.updateProjectionMatrix(); this.g.rotation.y = -KAT; this.g.position.set(nL * t * (D + s * S / 2) + c * S / 2, 0, 0); this.cam.position.set(0, .25, D); this.cam.lookAt(0, 0, 0); this.g.updateMatrixWorld(true);
     const j = S / (6 + 3 * 1.3 + 5 * .24 + 3 * .42 + .3); let x = -S / 2 + .15 * j; ILE.forEach((_, z) => { const b = (z < 6 ? 1 : 1.3) * j; this.w.uX.value[z] = x + b / 2; this.w.uB.value[z] = b; x += b + (z < 5 ? .24 : .42) * j; });
     this.w.uSzer.value = S; this.w.uPx.value = 2 * Math.tan(FOV * Math.PI / 360) / (h * Math.min(1, dpr)); this.w.uDpr.value = Math.max(1, dpr); this.t.uR.value.set(w * dpr, h * dpr); this.xs = this.mapa.map(([z, k]) => this.w.uX.value[z] + (k / (ILE[z] - 1) - .5) * this.w.uB.value[z]);
